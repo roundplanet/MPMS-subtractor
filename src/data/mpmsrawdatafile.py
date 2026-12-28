@@ -70,9 +70,9 @@ class MPMSRawDataFile():
                 if line == "[Data]\n":
                     break
             
-        data_arr : np.array = np.loadtxt(filename, skiprows=index + 2, delimiter=",", usecols=[0,2,3,4,7,9,12])
+        data_arr : np.array = np.loadtxt(filename, skiprows=index + 2, delimiter=",", usecols=[0,2,3,4,7,9,12], ndmin=2)
         splitted_arr = np.split(data_arr, np.where(data_arr[1:, 4]-data_arr[:-1, 4]<0)[0]+1)
-        diag_arr : np.array = np.loadtxt(filename[:-3] + "diag", skiprows=27, delimiter=",", usecols=[7,8])
+        diag_arr : np.array = np.loadtxt(filename[:-3] + "diag", skiprows=27, delimiter=",", usecols=[7,8], ndmin=2)
         
         for index, arr in enumerate(splitted_arr):
             info_dic = {}
