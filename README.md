@@ -32,6 +32,8 @@ The separate environment is recommended, because recent Anaconda versions contai
 
 ## Usage
 
+Double click `start.bat`, or run
+
 ```powershell
 .\.venv\Scripts\python.exe gui_test.py
 ```
