@@ -19,7 +19,6 @@ from PyQt5 import uic
 from PyQt5.QtWidgets import QDialog, QMenu
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QCursor, QPixmap
-from PIL import Image, ImageQt
 
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
@@ -33,7 +32,7 @@ class DatapointPlotDialog(QDialog):
     def __init__(self, parent : MeasurementDataplot, measurement : Measurement,
                  index_map : np.ndarray, index : int):
         super().__init__()
-        file_prefix = "/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/"
+        file_prefix = os.path.dirname(os.path.abspath(__file__)) + "/ui_files/"
         uic.loadUi(file_prefix + "/datapoint_plot_dialog.ui", self)
 
         self.parent = parent
@@ -339,16 +338,16 @@ class DatapointPlotDialog(QDialog):
         asign_text(self.nr_labels[direction], index)
         asign_text(self.amplitude_labels[direction],
                    datapoint.datapoint_result["fit_coeff"][0],
-                   np.diag(datapoint.datapoint_result["fit_err"])[0])
+                   np.sqrt(np.diag(datapoint.datapoint_result["fit_err"]))[0])
         asign_text(self.drift_labels[direction],
                    datapoint.datapoint_result["fit_coeff"][2],
-                   np.diag(datapoint.datapoint_result["fit_err"])[2])
+                   np.sqrt(np.diag(datapoint.datapoint_result["fit_err"]))[2])
         asign_text(self.yoffset_labels[direction],
                    datapoint.datapoint_result["fit_coeff"][1],
-                   np.diag(datapoint.datapoint_result["fit_err"])[3])
+                   np.sqrt(np.diag(datapoint.datapoint_result["fit_err"]))[1])
         asign_text(self.xoffset_labels[direction],
                    datapoint.datapoint_result["fit_coeff"][3],
-                   np.diag(datapoint.datapoint_result["fit_err"])[1])
+                   np.sqrt(np.diag(datapoint.datapoint_result["fit_err"]))[3])
         asign_text(self.field_labels[direction], datapoint.sample_rdp.field)
         asign_text(self.temp_labels[direction], datapoint.sample_rdp.temperature)
         
@@ -445,7 +444,7 @@ class DatapointPlotDialog(QDialog):
                                 self.measurement.constants["COIL_RADIUS"],
                                 self.measurement.constants["COIL_DISTANCE"])(
                                     dp.sample_rdp.raw_position,
-                                    *dp.sample_result["fit_coeff"])
+                                    *dp.sample_result["fit_fixed_ctr_coeff"])
                             ):
                 final_string += "{}\t{}\n".format(x, y)
         pyperclip.copy(final_string)
@@ -477,7 +476,7 @@ class DatapointPlotDialog(QDialog):
                                 self.measurement.constants["COIL_RADIUS"],
                                 self.measurement.constants["COIL_DISTANCE"])(
                                     dp.background_rdp.raw_position,
-                                    *dp.background_result["fit_coeff"])
+                                    *dp.background_result["fit_fixed_ctr_coeff"])
                             ):
                 final_string += "{}\t{}\n".format(x, y)
         pyperclip.copy(final_string)
@@ -545,4 +544,3 @@ class DatapointPlotDialog(QDialog):
         self.parent.dialogs.remove(self)
         self.parent.figure_canvas.draw()
         
-#DatapointPlotDialog(None, None, None).exec()

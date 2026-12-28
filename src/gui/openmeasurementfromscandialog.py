@@ -10,11 +10,13 @@ import numpy as np
 from PyQt5 import uic
 from PyQt5.QtWidgets import QDialog, QFileDialog, QDialogButtonBox
 
+from .convert_he3_raw_data_dialog import count_header_lines
+
 class ConvertMeasurementFromScanDialog(QDialog):
     
     def __init__(self) -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/open_measurement_from_scan_dialog.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/open_measurement_from_scan_dialog.ui", self)
         self.buttonBox.button(QDialogButtonBox.Cancel).setText("Cancel")
         self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(False)
         
@@ -26,30 +28,35 @@ class ConvertMeasurementFromScanDialog(QDialog):
         self.save_filename_pb.clicked.connect(self.browse_save_filename)
         
     def browse_sample_filename(self, event):
-        self.sample_filename : str = QFileDialog.getOpenFileName(self, "Open sample file", 'C:', "*scans.rw.dat")[0]
-        if self.sample_filename == "":
+        filename : str = QFileDialog.getOpenFileName(self, "Open sample file", 'C:', "*scans.rw.dat")[0]
+        if filename == "":
             return
+        self.sample_filename : str = filename
         self.sample_le.setText(self.sample_filename.split("/")[-1])
         if self.logfile_filename is not None and self.save_filename is not None:
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
         
     def browse_logfile_filename(self, event):
-        self.logfile_filename : str = QFileDialog.getOpenFileName(self, "Open logfile", 'C:', "*.dat")[0]
+        filename : str = QFileDialog.getOpenFileName(self, "Open logfile", 'C:', "*.dat")[0]
+        if filename == "":
+            return
+        self.logfile_filename : str = filename
         self.logfile_le.setText(self.logfile_filename.split("/")[-1])
         if self.sample_filename is not None and self.save_filename is not None:
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
             
     def browse_save_filename(self, event):
-        self.save_filename : str = QFileDialog.getSaveFileName(self, "Save converted file", 'C:', "*.rw.dat")[0]
-        if self.save_filename == "":
+        filename : str = QFileDialog.getSaveFileName(self, "Save converted file", 'C:', "*.rw.dat")[0]
+        if filename == "":
             return
+        self.save_filename : str = filename
         self.save_filename_le.setText(self.save_filename.split("/")[-1])
         if self.sample_filename is not None and self.logfile_filename is not None:
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
             
     def convert(self):
-        scan_data = np.loadtxt(self.sample_filename, skiprows=30, delimiter=",", usecols=(1,2,3))
-        logdata = np.loadtxt(self.logfile_filename, skiprows=20, usecols=(1,2,3,24), delimiter=",")
+        scan_data = np.loadtxt(self.sample_filename, skiprows=count_header_lines(self.sample_filename), delimiter=",", usecols=(1,2,3))
+        logdata = np.loadtxt(self.logfile_filename, skiprows=count_header_lines(self.logfile_filename), usecols=(1,2,3,24), delimiter=",")
         indizes = []
         
         for i in range(scan_data.shape[0] - 1):
@@ -66,8 +73,7 @@ class ConvertMeasurementFromScanDialog(QDialog):
                     break
 
         for data_chunk in data_chunks:
-            timestamp = data_chunk[2, 0]
-            print(timestamp)
+            timestamp = data_chunk[0, 0]
             _, temp, field, range_ = logdata[np.argmin(np.abs(logdata[:, 0] - timestamp)), :]
             s = ";low temp = {} K;high temp = {} K;avg. temp = {} K;low field = {} Oe;high field = {} Oe;drift = 0 V/s;slope = 0 V/mm;squid range = {};given center = {} mm;calculated center = {} mm;amp fixed = 0 V;amp free = 0 V\n"
             lines.append(s.format(temp,

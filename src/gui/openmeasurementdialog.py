@@ -13,13 +13,13 @@ class OpenMeasurementDialog(QDialog):
     
     def __init__(self, starting_dir : str = 'C:') -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/open_measurement_dialog.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/open_measurement_dialog.ui", self)
         self.buttonBox.button(QDialogButtonBox.Cancel).setText("Cancel")
         self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(False)
         self.direct_mapping_cb.setEnabled(False)
-        self.constants_filename = "/".join(os.path.abspath(__file__).split("\\")[:-2]) + "/constants/MPMS3_constants.txt"
-        self.constants_le.setText(self.constants_filename.split("/")[-1])
-        print(self.constants_filename)
+        self.custom_constants : bool = False
+        self.set_default_constants(self.device_cb.currentText())
+        self.device_cb.currentTextChanged.connect(self.set_default_constants)
         
         self.sample_filenames : None | list[str] = None
         self.background_filename : None | str = None
@@ -28,26 +28,33 @@ class OpenMeasurementDialog(QDialog):
         self.constants_pb.clicked.connect(self.browse_constants_filename)
         self.starting_dir : str = starting_dir
         
-    def browse_sample_filename(self, event):
-        self.sample_filenames : list[str] = QFileDialog.getOpenFileNames(self, "Open sample file", self.starting_dir, "*.rw.dat *.dc.raw")[0]
-        print(self.sample_filenames)
-        if len(self.sample_filenames) == 0:
+    def set_default_constants(self, device : str) -> None:
+        if self.custom_constants:
             return
+        self.constants_filename = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/constants/{}_constants.txt".format(device)
+        self.constants_le.setText(self.constants_filename.split("/")[-1])
+        
+    def browse_sample_filename(self, event):
+        sample_filenames : list[str] = QFileDialog.getOpenFileNames(self, "Open sample file", self.starting_dir, "*.rw.dat *.dc.raw")[0]
+        if len(sample_filenames) == 0:
+            return
+        self.sample_filenames : list[str] = sample_filenames
+        self.starting_dir : str = os.path.dirname(sample_filenames[0])
         self.sample_le.setText(", ".join([f.split("/")[-1] for f in self.sample_filenames]))
         self.background_le.setEnabled(True)
         self.background_pb.setEnabled(True)
         self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
         
     def browse_background_filename(self, event):
-        self.background_filename : str = QFileDialog.getOpenFileName(self, "Open background file", self.starting_dir, "*.rw.dat *.dc.raw")[0]
-        if self.background_filename == "":
-            self.background_filename : None | str = None
+        background_filename : str = QFileDialog.getOpenFileName(self, "Open background file", self.starting_dir, "*.rw.dat *.dc.raw")[0]
+        if background_filename == "":
             return
+        self.background_filename : str = background_filename
         self.background_le.setText(self.background_filename.split("/")[-1])
         self.direct_mapping_cb.setEnabled(True)
         
     def browse_constants_filename(self, event):
-        constants_filename : str = QFileDialog.getOpenFileName(self, "Open constants file", "/".join(os.path.abspath(__file__).split("\\")[:-2]) + "/constants/", "*.txt")[0]
+        constants_filename : str = QFileDialog.getOpenFileName(self, "Open constants file", os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/constants/", "*.txt")[0]
         if constants_filename == "":
             return
         else:
@@ -77,6 +84,7 @@ class OpenMeasurementDialog(QDialog):
                     msg.exec_()
                     return
                     
-        self.constants_filename = constants_filename + ""
+        self.custom_constants : bool = True
+        self.constants_filename = constants_filename
         self.constants_le.setText(self.constants_filename.split("/")[-1])
         

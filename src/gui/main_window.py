@@ -31,7 +31,7 @@ class MainWindow(QMainWindow):
     
     def __init__(self) -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/main_window.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/main_window.ui", self)
         
         self.setCentralWidget(self.mdiArea)
         
@@ -88,7 +88,7 @@ class MainWindow(QMainWindow):
     def open_measurement(self):
         open_measurement_dialog = OpenMeasurementDialog(self.starting_dir)
         if open_measurement_dialog.exec():
-            self.starting_dir : str = "/".join(open_measurement_dialog.sample_filenames[0].split()[:-1])
+            self.starting_dir : str = open_measurement_dialog.starting_dir
             for sample_filename in open_measurement_dialog.sample_filenames:
                 self.add_measurement(sample_filename,
                                      open_measurement_dialog.background_filename,

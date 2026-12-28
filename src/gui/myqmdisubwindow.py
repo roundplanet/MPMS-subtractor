@@ -17,13 +17,11 @@ class MyQMdiSubWindow(QMdiSubWindow):
             self.setWindowTitle(measurements[0].sample_rdf.filename.split("/")[-1])
         self.setWidget(self.measurement_dataplot)
         self.collapsibles = collapsibles
-        self.skip_plot_remove = False
         
     def closeEvent(self, event):
-        if not self.skip_plot_remove:
-            for collapsible in self.collapsibles:
-                if self in collapsible.plot_windows:
-                    collapsible.plot_windows.remove(self)
+        for collapsible in self.collapsibles:
+            if self in collapsible.plot_windows:
+                collapsible.plot_windows.remove(self)
         for dialog in reversed(self.measurement_dataplot.dialogs):
             dialog.close()
         super().closeEvent(event)

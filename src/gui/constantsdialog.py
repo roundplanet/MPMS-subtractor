@@ -33,7 +33,7 @@ class ConstantsDialog(QDialog):
     
     def __init__(self) -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/constants_dialog.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/constants_dialog.ui", self)
         
         self.coil_radius_sb.setValue(COIL_RADIUS)
         self.coil_distance_sb.setValue(COIL_DISTANCE)

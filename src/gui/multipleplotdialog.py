@@ -1,4 +1,4 @@
- # -*- coding: utf-8 -*-
+# -*- coding: utf-8 -*-
 """
 Created on Fri May 23 10:27:00 2025
 
@@ -20,7 +20,7 @@ class MultiplePlotDialog(QDialog):
     
     def __init__(self, measurements) -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/multiple_plot_dialog.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/multiple_plot_dialog.ui", self)
         self.measurements = measurements
         
         self.figure = Figure()
@@ -32,6 +32,7 @@ class MultiplePlotDialog(QDialog):
         self.scroll_layout.setAlignment(QtCore.Qt.AlignTop)
         self.add_pb.clicked.connect(self.__add_new_scroll_widget__)
         self.update_pb.clicked.connect(self.__update_plot__)
+        self.add_pb.setEnabled(len(measurements) > 0)
         
     def __add_new_scroll_widget__(self, event):
         if len(self.scroll_layout) > 0:
@@ -69,7 +70,6 @@ class MultiplePlotDialog(QDialog):
         self.ax.set_xlabel("Temperature [K]")
         self.ax.set_ylabel("Magnetisation [emu]")
         self.ax.yaxis.set_major_formatter('{x:.2e}')
-        print(labels)
-        if labels != [''] * len(labels):
+        if any(labels):
             self.ax.legend()
         self.figure_canvas.draw()

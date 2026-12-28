@@ -11,11 +11,32 @@ import numpy as np
 from PyQt5 import uic
 from PyQt5.QtWidgets import QDialog, QFileDialog, QDialogButtonBox
 
+def count_header_lines(filename : str) -> int:
+    '''
+    Counts the lines up to and including the column titles, which follow after [Data].
+
+    Parameters
+    ----------
+    filename : str
+        The filename of the Quantum Design datafile.
+
+    Returns
+    -------
+    int
+        The number of lines to skip to reach the first data row.
+
+    '''
+    with open(filename, 'r') as file:
+        for index, line in enumerate(file):
+            if line.strip() == "[Data]":
+                return index + 2
+    raise ValueError("No [Data] section found in {}".format(filename))
+
 class ConvertHe3RawDataDialog(QDialog):
     
     def __init__(self) -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/convert_he3_raw_data_dialog.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/convert_he3_raw_data_dialog.ui", self)
         self.buttonBox.button(QDialogButtonBox.Cancel).setText("Cancel")
         self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(False)
         
@@ -27,29 +48,34 @@ class ConvertHe3RawDataDialog(QDialog):
         self.save_filename_pb.clicked.connect(self.browse_save_filename)
         
     def browse_sample_filename(self, event):
-        self.sample_filename : str = QFileDialog.getOpenFileName(self, "Open sample file", 'C:', "*.dat")[0]
-        if self.sample_filename == "":
+        filename : str = QFileDialog.getOpenFileName(self, "Open sample file", 'C:', "*.dat")[0]
+        if filename == "":
             return
+        self.sample_filename : str = filename
         self.sample_le.setText(self.sample_filename.split("/")[-1])
         if self.sample_raw_filename is not None and self.save_filename is not None:
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
         
     def browse_sample_raw_filename(self, event):
-        self.sample_raw_filename : str = QFileDialog.getOpenFileName(self, "Open sample raw file", 'C:', "*.rw.dat")[0]
+        filename : str = QFileDialog.getOpenFileName(self, "Open sample raw file", 'C:', "*.rw.dat")[0]
+        if filename == "":
+            return
+        self.sample_raw_filename : str = filename
         self.sample_raw_le.setText(self.sample_raw_filename.split("/")[-1])
         if self.sample_filename is not None and self.save_filename is not None:
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
             
     def browse_save_filename(self, event):
-        self.save_filename : str = QFileDialog.getSaveFileName(self, "Save converted file", 'C:', "*.rw.dat")[0]
-        if self.save_filename == "":
+        filename : str = QFileDialog.getSaveFileName(self, "Save converted file", 'C:', "*.rw.dat")[0]
+        if filename == "":
             return
+        self.save_filename : str = filename
         self.save_filename_le.setText(self.save_filename.split("/")[-1])
         if self.sample_filename is not None and self.sample_raw_filename is not None:
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
             
     def convert(self):
-        data = np.loadtxt(self.sample_filename, skiprows=45, delimiter=",", usecols=(1,72))
+        data = np.loadtxt(self.sample_filename, skiprows=count_header_lines(self.sample_filename), delimiter=",", usecols=(1,72))
         
         lines = []
         

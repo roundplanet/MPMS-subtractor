@@ -15,7 +15,7 @@ class MultiplePlotScrollWidget(QWidget):
     
     def __init__(self, measurements, show_labels = True) -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/multiple_plot_scroll_widget.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/multiple_plot_scroll_widget.ui", self)
         self.measurements = measurements 
         
         if show_labels:

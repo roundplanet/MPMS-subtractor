@@ -16,7 +16,7 @@ class OpenPlotDialog(QDialog):
     
     def __init__(self, measurement_container) -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/open_plot_dialog.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/open_plot_dialog.ui", self)
         self.setModal(False)
 
         self.measurement_container = measurement_container

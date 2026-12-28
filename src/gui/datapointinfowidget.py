@@ -7,7 +7,7 @@ Created on Fri May 30 14:33:53 2025
 from __future__ import annotations
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
-    from .measurementdatapoint import MeasurementDataPoint
+    from ..data import MeasurementDataPoint
     from .datapointplotdialog import DatapointPlotDialog
     
 import os
@@ -113,7 +113,7 @@ class DatapointInfoWidget(QWidget):
     
     def __init__(self, parent : DatapointPlotDialog) -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/datapoint_info_widget.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/datapoint_info_widget.ui", self)
         
         self.setParent(parent)
         self.toolButton.setText("\u2A09")

@@ -18,7 +18,7 @@ class FileCollapsibleWidget(QWidget):
     
     def __init__(self, measurement) -> None:
         super().__init__()
-        uic.loadUi("/".join(os.path.abspath(__file__).split("\\")[:-1]) + "/ui_files/file_collapsible_widget.ui", self)
+        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/file_collapsible_widget.ui", self)
         
         self.measurement = measurement
         self.measurement_tb.setText(measurement.sample_rdf.filename.split("/")[-1])
@@ -83,27 +83,28 @@ class FileCollapsibleWidget(QWidget):
         msg.setText("Are you sure you want to remove the file from the file list and close all related windows?")
         msg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
         if msg.exec() == 1024:
-            for plot_window in self.plot_windows:
-                plot_window.skip_plot_remove = True
+            for plot_window in list(self.plot_windows):
                 plot_window.close()
             self.window().delete_measurement(self.measurement)
             
     def __change_bg__(self, event):
-        new_bg_filename : str = QFileDialog.getOpenFileName(self, "Select new background file", 'C:', "*.rw.dat")[0]
+        new_bg_filename : str = QFileDialog.getOpenFileName(self, "Select new background file", 'C:', "*.rw.dat *.dc.raw")[0]
         if new_bg_filename == "":
             return
+        old_datapoints = list(self.measurement)
         self.measurement.__set_background_rdf__(new_bg_filename)
-        self.measurement.__create_measurement_datapoints__()
+        self.measurement.__create_measurement_datapoints__(self.measurement.direct_mapping)
         self.__refill_context_widget__()
+        new_indices = {id(mdp.sample_rdp) : index for index, mdp in enumerate(self.measurement)}
         for plot_window in self.plot_windows:
-            for dialog in plot_window.measurement_dataplot.dialogs:
+            dataplot = plot_window.measurement_dataplot
+            for dialog in list(dataplot.dialogs):
                 dialog.close()
-            plot_window.measurement_dataplot.ax.cla()
-            for measurement, index_map, label in zip(plot_window.measurement_dataplot.measurements,
-                                                     plot_window.measurement_dataplot.index_maps,
-                                                     plot_window.measurement_dataplot.labels):
-                plot_window.measurement_dataplot.plot_measurement_data(measurement, index_map, label)
-            plot_window.measurement_dataplot.figure_canvas.draw()
+            for i, (measurement, index_map) in enumerate(zip(dataplot.measurements, dataplot.index_maps)):
+                if measurement is self.measurement and index_map is not None:
+                    sample_ids = [id(old_datapoints[index].sample_rdp) for index in index_map]
+                    dataplot.index_maps[i] = np.array([new_indices[s] for s in sample_ids if s in new_indices], dtype=int)
+            dataplot.__replot__()
             
     def __set_density__(self, event):
         answ = QInputDialog.getDouble(self, "New density", "Enter new sample density [g/cm^3]", 0, 0, 1000, 3)
@@ -117,11 +118,32 @@ class FileCollapsibleWidget(QWidget):
             self.measurement.sample_rdf.set_sample_molar_mass(answ[0])
             self.__refill_context_widget__()
             
+    def __confirm_export_targets__(self, targets):
+        rdfs = [self.measurement.sample_rdf, self.measurement.background_rdf]
+        loaded = [os.path.normcase(os.path.abspath(rdf.filename)) for rdf in rdfs if rdf is not None]
+        for target in targets:
+            if os.path.normcase(os.path.abspath(target)) in loaded:
+                QMessageBox.critical(self, "Export not possible",
+                                     "The export would overwrite the loaded raw data file\n{}\nPlease choose another name.".format(target))
+                return False
+        existing = [target for target in targets if os.path.exists(target)]
+        if len(existing) > 0:
+            answer = QMessageBox.question(self, "Overwrite files",
+                                          "The following files already exist and will be overwritten:\n{}\nContinue?".format("\n".join(existing)),
+                                          QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            return answer == QMessageBox.Yes
+        return True
+            
     def __export_measurement__(self, event):
         export_filename : str = QFileDialog.getSaveFileName(self, "Export measurement", 'C:', "*.rw.dat *.dat")[0]
         if export_filename == "":
             return
-        export_filename = export_filename.replace(".rw.dat", '').replace(".dat", '')
+        for suffix in [".rw.dat", ".dat"]:
+            if export_filename.endswith(suffix):
+                export_filename = export_filename[:-len(suffix)]
+                break
+        if not self.__confirm_export_targets__([export_filename + ".dat", export_filename + ".rw.dat"]):
+            return
         
         with open(export_filename + ".dat", "w") as file:
             file.write("[Header]\n")
@@ -212,12 +234,12 @@ class FileCollapsibleWidget(QWidget):
                                      "calculated center sample = {} mm".format(mdp.sample_result["fit_coeff"][-1]),
                                      "calculated center background = {} mm".format(mdp.background_result["fit_coeff"][-1] if bg else ''),
                                      "calculated center subtracted = {} mm".format(mdp.datapoint_result["fit_coeff"][-1] if bg else ''),
-                                     "amp fixed sample = {} V".format(mdp.sample_result["fit_coeff"][0]),
-                                     "amp fixed background = {} V".format(mdp.background_result["fit_coeff"][0] if bg else ''),
-                                     "amp fixed subtracted = {} V".format(mdp.datapoint_result["fit_coeff"][0] if bg else ''),
-                                     "amp free sample = {} V".format(mdp.sample_result["fit_fixed_ctr_coeff"][0]),
-                                     "amp free background = {} V".format(mdp.background_result["fit_fixed_ctr_coeff"][0] if bg else ''),
-                                     "amp free subtracted = {} V".format(mdp.datapoint_result["fit_fixed_ctr_coeff"][0] if bg else '')]) + "\n")
+                                     "amp fixed sample = {} V".format(mdp.sample_result["fit_fixed_ctr_coeff"][0]),
+                                     "amp fixed background = {} V".format(mdp.background_result["fit_fixed_ctr_coeff"][0] if bg else ''),
+                                     "amp fixed subtracted = {} V".format(mdp.datapoint_result["fit_fixed_ctr_coeff"][0] if bg else ''),
+                                     "amp free sample = {} V".format(mdp.sample_result["fit_coeff"][0]),
+                                     "amp free background = {} V".format(mdp.background_result["fit_coeff"][0] if bg else ''),
+                                     "amp free subtracted = {} V".format(mdp.datapoint_result["fit_coeff"][0] if bg else '')]) + "\n")
                 sample_fixed_c_fitted = gradiometer_function_fixed_center(
                     mdp.sample_result["fixed_ctr"],
                     self.measurement.constants["COIL_RADIUS"],

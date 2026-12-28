@@ -21,6 +21,26 @@ from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as Navigatio
 from .datapointplot import DatapointPlot
 from .datapointplotdialog import DatapointPlotDialog
 
+def is_missing(value : str | float | None) -> bool:
+    '''
+    Checks if a sample property from the file header is unusable for a conversion.
+
+    Parameters
+    ----------
+    value : str | float | None
+        The property, e.g. the mass, the density or the molar mass of the sample.
+
+    Returns
+    -------
+    bool
+        True if the value is not given, is not a number or is not positive.
+
+    '''
+    try:
+        return not float(value) > 0
+    except (TypeError, ValueError):
+        return True
+
 class MeasurementDataplot(QWidget):
     
     def __init__(self, measurements : list[Measurement], index_maps : list[np.ndarray | None],
@@ -46,7 +66,7 @@ class MeasurementDataplot(QWidget):
         self.labels = labels
         for measurement, index_map, label in zip(measurements, index_maps, labels):
             self.plot_measurement_data(measurement, index_map, label)
-        if labels != [''] * len(measurements) and labels != [None] * len(measurements):
+        if any(labels):
             self.__init_legend__()
         
         self.figure_canvas.mpl_connect("pick_event", self.actionClick)
@@ -75,7 +95,7 @@ class MeasurementDataplot(QWidget):
             handler.set_picker(True)
             handler.in_legend = True
         self.map_legend_to_scatter = {}
-        for handler, scatter in zip(self.legend.legend_handles, self.ax.collections):
+        for handler, scatter in zip(self.legend.legend_handles, self.ax.get_legend_handles_labels()[0]):
             handler.set_alpha(1.0)
             self.map_legend_to_scatter[handler] = scatter
         
@@ -159,9 +179,9 @@ class MeasurementDataplot(QWidget):
                 self.ax.set_ylabel("magnetisation [emu]")
         elif self.magnetisation_mode == "moment mu bohr":
             if self.inverse:
-                self.ax.set_ylabel("inverse magnetisation [f.u./$\mu_B$]")
+                self.ax.set_ylabel(r"inverse magnetisation [f.u./$\mu_B$]")
             else:
-                self.ax.set_ylabel("magnetisation [$\mu_B$/f.u.]")
+                self.ax.set_ylabel(r"magnetisation [$\mu_B$/f.u.]")
         elif self.magnetisation_mode == "mass magnetisation":
             if self.inverse:
                 self.ax.set_ylabel("inverse magnetisation [g/emu]")
@@ -191,7 +211,7 @@ class MeasurementDataplot(QWidget):
         for measurement, index_map, label in zip(self.measurements, self.index_maps, self.labels):
             self.plot_measurement_data(measurement, index_map, label)
         
-        if self.labels != [''] * len(self.measurements):
+        if any(self.labels):
             self.__init_legend__()
             self.figure_canvas.draw()
             
@@ -280,6 +300,7 @@ class MeasurementDataplot(QWidget):
         self.molar_x_action.triggered.connect(self.plot_molar_susceptibility)
         self.molar_x_action.setCheckable(True)
         self.action_dic = {"moment" : self.moment_action,
+                           "moment mu bohr" : self.moment_mu_bohr_action,
                            "mass magnetisation" : self.mass_magnetisation_action,
                            "molar magnetisation" : self.molar_magnetisation_action,
                            "volume" : self.volume_x_action,
@@ -330,11 +351,11 @@ class MeasurementDataplot(QWidget):
         
     def plot_moment_mu_bohr(self, event):
         for measurement in self.measurements:
-            if measurement.sample_rdf.sample_molar_mass is None:
+            if is_missing(measurement.sample_rdf.sample_molar_mass):
                 self.window()._console.append("> No molar mass is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
-            if measurement.sample_rdf.sample_mass == "":
+            if is_missing(measurement.sample_rdf.sample_mass):
                 self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
@@ -343,7 +364,7 @@ class MeasurementDataplot(QWidget):
         
     def plot_mass_magnetisation(self, event):
         for measurement in self.measurements:
-            if measurement.sample_rdf.sample_mass == "":
+            if is_missing(measurement.sample_rdf.sample_mass):
                 self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
@@ -352,11 +373,11 @@ class MeasurementDataplot(QWidget):
         
     def plot_molar_magnetisation(self, event):
         for measurement in self.measurements:
-            if measurement.sample_rdf.sample_density is None:
-                self.window()._console.append("> No density is specified in measurement '{}'".format(measurement.name))
+            if is_missing(measurement.sample_rdf.sample_molar_mass):
+                self.window()._console.append("> No molar mass is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
-            if measurement.sample_rdf.sample_mass == "":
+            if is_missing(measurement.sample_rdf.sample_mass):
                 self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
@@ -365,11 +386,11 @@ class MeasurementDataplot(QWidget):
         
     def plot_volume_susceptibility(self, event):
         for measurement in self.measurements:
-            if measurement.sample_rdf.sample_density is None:
+            if is_missing(measurement.sample_rdf.sample_density):
                 self.window()._console.append("> No density is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
-            if measurement.sample_rdf.sample_mass == "":
+            if is_missing(measurement.sample_rdf.sample_mass):
                 self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
@@ -378,7 +399,7 @@ class MeasurementDataplot(QWidget):
         
     def plot_mass_susceptibility(self, event):
         for measurement in self.measurements:
-            if measurement.sample_rdf.sample_mass == "":
+            if is_missing(measurement.sample_rdf.sample_mass):
                 self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
@@ -387,11 +408,11 @@ class MeasurementDataplot(QWidget):
         
     def plot_molar_susceptibility(self, event):
         for measurement in self.measurements:
-            if measurement.sample_rdf.sample_molar_mass is None:
+            if is_missing(measurement.sample_rdf.sample_molar_mass):
                 self.window()._console.append("> No molar mass is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
-            if measurement.sample_rdf.sample_mass == "":
+            if is_missing(measurement.sample_rdf.sample_mass):
                 self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
