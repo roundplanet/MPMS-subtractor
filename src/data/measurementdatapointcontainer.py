@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Container for the datapoints of a measurement.
+
 Created on Wed May 14 08:39:27 2025
 
 @author: kaisjuli
@@ -28,6 +30,9 @@ class MeasurementDataPointContainer():
     """
     
     def __init__(self) -> None:
+        '''
+        Creates an empty container.
+        '''
         self.container : list[MeasurementDataPoint] = []
         
     def add(self, sample_rdp : AbstractRawDataPoint, background_rdp : AbstractRawDataPoint, constants : dict[str, float]) -> None:
@@ -49,6 +54,7 @@ class MeasurementDataPointContainer():
         '''
         try:
             self.container.append(MeasurementDataPoint(sample_rdp, background_rdp, constants))
+        # curve_fit did not converge, the datapoint is left out
         except RuntimeError:
             print("fitting not possible")
             pass

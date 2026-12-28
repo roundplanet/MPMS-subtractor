@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Reader for the raw datafiles (.dc.raw and .dc.diag) of the MPMS (MPMS5).
+
 Created on Mon Mar 30 16:10:08 2026
 
 @author: kaisjuli
@@ -57,6 +59,16 @@ class MPMSRawDataFile():
     """
     
     def __init__(self, filename : str) -> None:
+        '''
+        Reads the header and all scans of the file. The SQUID range and gain are only stored
+        in the .dc.diag file, which has to be in the same folder.
+
+        Parameters
+        ----------
+        filename : str
+            The filename of the .dc.raw file, with "/" as separator.
+
+        '''
         self.datapoints : RawDataPointContainer = RawDataPointContainer()
         self.filename : str = filename
         
@@ -70,8 +82,11 @@ class MPMSRawDataFile():
                 if line == "[Data]\n":
                     break
             
+        # columns: time, field, start and end temperature, position, raw voltage, processed voltage
         data_arr : np.array = np.loadtxt(filename, skiprows=index + 2, delimiter=",", usecols=[0,2,3,4,7,9,12], ndmin=2)
+        # the scans are not separated in the file, a new one starts when the position decreases
         splitted_arr = np.split(data_arr, np.where(data_arr[1:, 4]-data_arr[:-1, 4]<0)[0]+1)
+        # one line per scan with the SQUID range and gain
         diag_arr : np.array = np.loadtxt(filename[:-3] + "diag", skiprows=27, delimiter=",", usecols=[7,8], ndmin=2)
         
         for index, arr in enumerate(splitted_arr):
@@ -113,6 +128,7 @@ class MPMSRawDataFile():
 
             '''
             for sub in info_list:
+                # INFO, <key>, <value>; the order is reversed compared to the MPMS3
                 parts : list[str] = [part.strip() for part in sub.split(",")]
                 if len(parts) > 2 and parts[1] == key:
                     return ",".join(parts[2:])
@@ -135,6 +151,9 @@ class MPMSRawDataFile():
         self.sample_molar_mass : float | None = get_info_element(info_buffer, "MOLAR_MASS")
         
     def print_sample_info(self) -> None:
+        '''
+        Prints all information about the sample, meant for debugging.
+        '''
         s : str = "Sample infos:\n"
         s += "material = {}\n".format(self.sample_material)
         s += "comment = {}\n".format(self.sample_comment)
@@ -179,6 +198,7 @@ class MPMSRawDataFile():
             if "[Data]" in line:
                 break
     
+        # the key does not exist yet, so it is inserted after the mass
         if not modified:
             for i, line in enumerate(lines):
                 if "WEIGHT" in line:

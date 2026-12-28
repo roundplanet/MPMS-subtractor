@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Dialog to select the files of new measurements.
+
 Created on Thu May 15 15:57:22 2025
 
 @author: kaisjuli
@@ -10,8 +12,33 @@ from PyQt5 import uic
 from PyQt5.QtWidgets import QDialog, QFileDialog, QDialogButtonBox, QMessageBox
 
 class OpenMeasurementDialog(QDialog):
+    '''
+    Selects one or several sample files, an optional background, the constants and the
+    device.
+
+    Attributes
+    ----------
+    sample_filenames : list[str] | None
+        The chosen sample files.
+    background_filename : str | None
+        The chosen background file.
+    constants_filename : str
+        The constants file, by default the one of the selected device.
+    custom_constants : bool
+        If the user has chosen the constants file.
+
+    '''
     
     def __init__(self, starting_dir : str = 'C:') -> None:
+        '''
+        Loads the layout. OK is only enabled after a sample is chosen.
+
+        Parameters
+        ----------
+        starting_dir : str
+            The folder in which the file dialogs start.
+
+        '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/open_measurement_dialog.ui", self)
         self.buttonBox.button(QDialogButtonBox.Cancel).setText("Cancel")
@@ -29,12 +56,24 @@ class OpenMeasurementDialog(QDialog):
         self.starting_dir : str = starting_dir
         
     def set_default_constants(self, device : str) -> None:
+        '''
+        Selects the constants of the device, unless the user has chosen an own file.
+
+        Parameters
+        ----------
+        device : str
+            The device, "MPMS3" or "MPMS".
+
+        '''
         if self.custom_constants:
             return
         self.constants_filename = os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/constants/{}_constants.txt".format(device)
         self.constants_le.setText(self.constants_filename.split("/")[-1])
         
     def browse_sample_filename(self, event):
+        '''
+        Asks for the sample files. Cancelling keeps the previous choice.
+        '''
         sample_filenames : list[str] = QFileDialog.getOpenFileNames(self, "Open sample file", self.starting_dir, "*.rw.dat *.dc.raw")[0]
         if len(sample_filenames) == 0:
             return
@@ -46,6 +85,9 @@ class OpenMeasurementDialog(QDialog):
         self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
         
     def browse_background_filename(self, event):
+        '''
+        Asks for the background file. Cancelling keeps the previous choice.
+        '''
         background_filename : str = QFileDialog.getOpenFileName(self, "Open background file", self.starting_dir, "*.rw.dat *.dc.raw")[0]
         if background_filename == "":
             return
@@ -54,6 +96,9 @@ class OpenMeasurementDialog(QDialog):
         self.direct_mapping_cb.setEnabled(True)
         
     def browse_constants_filename(self, event):
+        '''
+        Asks for a constants file and checks that it is complete.
+        '''
         constants_filename : str = QFileDialog.getOpenFileName(self, "Open constants file", os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/constants/", "*.txt")[0]
         if constants_filename == "":
             return

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Starts the graphical user interface of the MPMS Subtractor: python gui_test.py
+
 Created on Wed May 14 15:38:54 2025
 
 @author: kaisjuli

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Entry of a measurement in the file list, including the export.
+
 Created on Mon May 19 13:07:16 2025
 
 @author: kaisjuli
@@ -15,8 +17,29 @@ from PyQt5 import QtCore
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
 
 class FileCollapsibleWidget(QWidget):
+    '''
+    Entry of the file list, which can be expanded to show the sample information and the
+    actions for the measurement.
+
+    Attributes
+    ----------
+    measurement : Measurement
+        The measurement belonging to the entry.
+    plot_windows : list[MyQMdiSubWindow]
+        All open plot windows which show the measurement.
+
+    '''
     
     def __init__(self, measurement) -> None:
+        '''
+        Creates a collapsed entry.
+
+        Parameters
+        ----------
+        measurement : Measurement
+            The measurement belonging to the entry.
+
+        '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/file_collapsible_widget.ui", self)
         
@@ -38,6 +61,17 @@ class FileCollapsibleWidget(QWidget):
         self.context_widget.layout().itemAt(4).widget().setParent(None)
         
     def insert_one_row(self, label_str, content_str):
+        '''
+        Adds a line to the sample information.
+
+        Parameters
+        ----------
+        label_str : str
+            The name of the property.
+        content_str : str
+            The value of the property.
+
+        '''
         row_count = self.context_widget.layout().rowCount()
         label = QLabel(label_str)
         label.setWordWrap(True)
@@ -47,6 +81,9 @@ class FileCollapsibleWidget(QWidget):
         self.context_widget.layout().addWidget(label, row_count, 1)    
             
     def __fill_context_widget__(self):
+        '''
+        Fills in all information about the measurement.
+        '''
         self.insert_one_row("title", self.measurement.sample_rdf.title)
         self.insert_one_row("number of datapoints", str(len(self.measurement.sample_rdf)))
         self.insert_one_row("jump corrections", str(self.measurement.nr_jump_corrected_datapoints))
@@ -63,11 +100,18 @@ class FileCollapsibleWidget(QWidget):
         self.context_widget.layout().addWidget(self.export_pb, self.context_widget.layout().rowCount(), 0, 1, -1)
     
     def __refill_context_widget__(self):
+        '''
+        Replaces the shown information after the measurement was changed.
+        '''
+        # the first four elements are the fixed buttons
         for i in reversed(range(4, self.context_widget.layout().count())):
             self.context_widget.layout().itemAt(i).widget().setParent(None)
         self.__fill_context_widget__()
             
     def __hide_show_context__(self, event):
+        '''
+        Expands or collapses the entry.
+        '''
         if self.context_widget.isHidden():
             self.groupBox.show()
             self.context_widget.show()
@@ -78,6 +122,9 @@ class FileCollapsibleWidget(QWidget):
             self.measurement_tb.setArrowType(QtCore.Qt.DownArrow)
             
     def __remove_from_list__(self, event):
+        '''
+        Removes the measurement and closes its plots after a confirmation.
+        '''
         msg = QMessageBox(self.window())
         msg.setWindowTitle("Remove " + self.measurement.sample_rdf.filename.split("/")[-1])
         msg.setText("Are you sure you want to remove the file from the file list and close all related windows?")
@@ -88,9 +135,13 @@ class FileCollapsibleWidget(QWidget):
             self.window().delete_measurement(self.measurement)
             
     def __change_bg__(self, event):
+        '''
+        Asks for a new background file, repeats the subtraction and updates all plots.
+        '''
         new_bg_filename : str = QFileDialog.getOpenFileName(self, "Select new background file", 'C:', "*.rw.dat *.dc.raw")[0]
         if new_bg_filename == "":
             return
+        # other scans may match the new background, so the indices of the datapoints change
         old_datapoints = list(self.measurement)
         self.measurement.__set_background_rdf__(new_bg_filename)
         self.measurement.__create_measurement_datapoints__(self.measurement.direct_mapping)
@@ -102,23 +153,49 @@ class FileCollapsibleWidget(QWidget):
                 dialog.close()
             for i, (measurement, index_map) in enumerate(zip(dataplot.measurements, dataplot.index_maps)):
                 if measurement is self.measurement and index_map is not None:
+                    # plots of a subset keep their datapoints, identified by the unchanged sample scans
                     sample_ids = [id(old_datapoints[index].sample_rdp) for index in index_map]
                     dataplot.index_maps[i] = np.array([new_indices[s] for s in sample_ids if s in new_indices], dtype=int)
             dataplot.__replot__()
             
     def __set_density__(self, event):
+        '''
+        Asks for the density of the sample. The value is also written to the header of the
+        loaded raw datafile.
+
+        '''
         answ = QInputDialog.getDouble(self, "New density", "Enter new sample density [g/cm^3]", 0, 0, 1000, 3)
         if answ[1]:
             self.measurement.sample_rdf.set_sample_density(answ[0])
             self.__refill_context_widget__()
             
     def __set_molar_mass__(self, event):
+        '''
+        Asks for the molar mass of the sample. The value is also written to the header of
+        the loaded raw datafile.
+
+        '''
         answ = QInputDialog.getDouble(self, "New molar mass", "Enter new molar mass [g/mol]", 0, 0, 1000, 3)
         if answ[1]:
             self.measurement.sample_rdf.set_sample_molar_mass(answ[0])
             self.__refill_context_widget__()
             
     def __confirm_export_targets__(self, targets):
+        '''
+        Protects existing files from being overwritten by the export.
+
+        Parameters
+        ----------
+        targets : list[str]
+            The files which will be written.
+
+        Returns
+        ----------
+        bool
+            False if the export has to be cancelled. Loaded raw data is never
+            overwritten.
+
+        '''
         rdfs = [self.measurement.sample_rdf, self.measurement.background_rdf]
         loaded = [os.path.normcase(os.path.abspath(rdf.filename)) for rdf in rdfs if rdf is not None]
         for target in targets:
@@ -135,6 +212,11 @@ class FileCollapsibleWidget(QWidget):
         return True
             
     def __export_measurement__(self, event):
+        '''
+        Exports the results. The .dat file contains the moments, the .rw.dat file all scans
+        and fits. Both are always written, independent of the chosen extension.
+
+        '''
         export_filename : str = QFileDialog.getSaveFileName(self, "Export measurement", 'C:', "*.rw.dat *.dat")[0]
         if export_filename == "":
             return
@@ -164,6 +246,8 @@ class FileCollapsibleWidget(QWidget):
             file.write("Time Stamp (sec),Temperature (K),Magnetic Field (Oe)," \
                        "DC Moment Fixed Ctr (emu),DC Moment Err Fixed Ctr (emu),DC Moment Fixed Ctr avg (emu),DC Moment Err Fixed Ctr avg (emu)," \
                        "DC Moment Free Ctr (emu), DC Moment Err Free Ctr (emu),DC Moment Free Ctr avg (emu), DC Moment Err Free Ctr avg (emu)\n")
+            # two successive scans at exactly the same temperature and field (up and down) are
+            # additionally averaged; the average is written in the line of the first scan
             for mdp1, mdp2 in zip(self.measurement, self.measurement[1:] + [None]):
                 if mdp2 is not None and mdp1.sample_rdp.temperature == mdp2.sample_rdp.temperature and mdp1.sample_rdp.field == mdp2.sample_rdp.field:
                     file.write(",".join([str(np.mean(mdp1.sample_rdp.timestamp)),

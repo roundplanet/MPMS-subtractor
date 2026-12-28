@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Reader for the raw datafiles (.rw.dat) of the MPMS3.
+
 Created on Mon May 12 12:14:16 2025
 
 @author: kaisjuli
@@ -54,6 +56,15 @@ class MPMS3RawDataFile():
     """
     
     def __init__(self, filename : str) -> None:
+        '''
+        Reads the header and all scans of the file.
+
+        Parameters
+        ----------
+        filename : str
+            The filename of the raw datafile, with "/" as separator.
+
+        '''
         self.datapoints : RawDataPointContainer = RawDataPointContainer()
         self.filename : str = filename
         
@@ -70,16 +81,21 @@ class MPMS3RawDataFile():
                 if line == "[Data]\n":
                     data_flag : bool = True
                 if data_flag:
+                    # every scan starts with a line of secondary information, followed by its data; the
+                    # previous scan is complete as soon as the next information line appears
                     if line[0] == ";":
                         if data_info_buffer != "":
                             self.datapoints.add(data_info_buffer, data_buffer, "MPMS3")
                             data_buffer : list[list[str]] = []
                         data_info_buffer : str = line
                     elif line[0] == ",":
+                        # only lines with exactly comment, time, position, raw voltage and processed voltage
+                        # are used, lines with more or less columns are ignored
                         if line.count(",") == 4:
                             res : list[str] = line[:-1].split(",")[1:]
                             if res[1] != '':
                                 data_buffer.append(res)
+            # the last scan is not followed by another information line
             self.datapoints.add(data_info_buffer, data_buffer, "MPMS3")
             self.__convert_info_buffer__(info_buffer)
             
@@ -115,6 +131,7 @@ class MPMS3RawDataFile():
 
             '''
             for sub in info_list:
+                # INFO,<value>,<key>; the value itself can contain commas
                 parts : list[str] = sub.strip().split(",")
                 if parts[-1] == key:
                     return ",".join(parts[1:-1])
@@ -136,12 +153,16 @@ class MPMS3RawDataFile():
         self.sample_density : float | None = get_info_element(info_buffer, "SAMPLE_DENSITY")
         self.sample_molar_mass : float | None = get_info_element(info_buffer, "SAMPLE_MOLAR_MASS")
         
+        # optional entry in the header, which is added to all positions of the file (in mm)
         pos_shift_cache : float | None = get_info_element(info_buffer, "POS_SHIFT")
         self.pos_shift : float = float(pos_shift_cache) if pos_shift_cache is not None else 0.0
         for d in self.datapoints:
             d.pos_shift = self.pos_shift
         
     def print_sample_info(self) -> None:
+        '''
+        Prints all information about the sample, meant for debugging.
+        '''
         s : str = "Sample infos:\n"
         s += "material = {}\n".format(self.sample_material)
         s += "comment = {}\n".format(self.sample_comment)
@@ -186,6 +207,7 @@ class MPMS3RawDataFile():
             if "[Data]" in line:
                 break
     
+        # the key does not exist yet, so it is inserted after the mass
         if not modified:
             for i, line in enumerate(lines):
                 if "SAMPLE_MASS" in line:

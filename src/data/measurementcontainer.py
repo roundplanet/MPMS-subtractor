@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Container for all measurements opened in the program.
+
 Created on Thu May 15 08:38:56 2025
 
 @author: kaisjuli
@@ -21,6 +23,9 @@ class MeasurementContainer():
     """
     
     def __init__(self) -> None:
+        '''
+        Creates an empty container.
+        '''
         self.container : list[Measurement] = []
         
     def add(self, sample_filename : str, background_filename : None | str, 

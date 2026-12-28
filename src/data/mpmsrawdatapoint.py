@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+A single scan of the MPMS (MPMS5). Positions are in cm.
+
 Created on Mon Mar 30 16:06:35 2026
 
 @author: kaisjuli
@@ -71,11 +73,24 @@ class MPMSRawDataPoint(AbstractRawDataPoint):
     """
     
     def __init__(self, info : dict[str, float], data : np.array) -> None:
+        '''
+        Stores the data of a scan and determines its secondary information.
+
+        Parameters
+        ----------
+        info : dict[str, float]
+            The range and gain settings of the SQUID ("RANGE" and "GAIN").
+        data : np.array
+            The columns time, field, start temperature, end temperature, position, raw
+            voltage and processed voltage.
+
+        '''
         super().__init__("MPMS")
         self.jump_corrected : bool = False
         self.scan_direction : str = "up"
         self.pos_shift : float = 0.0
         
+        # the gain setting is stored as an index
         gain_mapping : list[float] = [1, 2, 5, 10]
         self.squid_range : float = 10**(info["RANGE"] - 1) / gain_mapping[info["GAIN"]]
         
@@ -99,6 +114,7 @@ class MPMSRawDataPoint(AbstractRawDataPoint):
         self.avg_temp : float = (self.low_temp + self.high_temp) / 2
         self.low_field : float = np.min(self.data[:, 1])
         self.high_field : float = np.max(self.data[:, 1])
+        # not available for this device, only needed for a common interface
         self.drift : float = 0.0
         self.slope : float = 0.0
         self.given_center : float = np.max(self.data[:, -3]) / 2
@@ -138,19 +154,23 @@ class MPMSRawDataPoint(AbstractRawDataPoint):
         None.
 
         '''
+        # column 4 is the position and column 5 the raw voltage
         self.data : np.ndarray = self.data[np.abs(self.data[:, 5]) < 500, :]
 
+        # a step more than ten times larger than the average step is regarded as a jump
         mean_diff : float = np.mean(np.abs(np.diff(self.data[:, 5])))
         jump_index : np.ndarray = np.argwhere(np.abs(np.diff(self.data[:, 5])) > 10 * mean_diff)
 
         for index in jump_index.flatten():
             self.jump_corrected : bool = True
+            # extrapolate the ten points before the jump and move everything after it
             if index > 9:
                 fit_data : np.ndarray = self.data[index-9:index+1, 4:6]
                 fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], 2)
                 y_goal : np.ndarray = fit_func(self.data[index+1, 4])
                 self.data[index+1:, 5] += y_goal - self.data[index+1, 5]
             else:
+                # too few points before the jump: extrapolate backwards and move the points before it
                 fit_data : np.ndarray = self.data[index+1:index+11, 4:6]
                 fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], 2)
                 y_goal : np.ndarray = fit_func(self.data[index, 4])

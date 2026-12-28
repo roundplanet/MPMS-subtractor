@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Dialog which shows the raw scans and fits of four datapoints at once.
+
 Created on Wed May 21 08:13:06 2025
 
 @author: kaisjuli
@@ -28,9 +30,30 @@ from ..calculation import gradiometer_function, gradiometer_function_fixed_cente
 from .datapointinfowidget import DatapointInfoWidget
 
 class DatapointPlotDialog(QDialog):
+    '''
+    Shows the sample, background and subtracted scans with their fits for four datapoints.
+    The four places are named "tl", "tr", "bl" and "br" (top/bottom, left/right), and all
+    dictionaries of the class use these names as keys. The shown datapoints are marked in
+    red in the parent plot.
+
+    Attributes
+    ----------
+    parent : MeasurementDataplot
+        The plot from which the dialog was opened.
+    measurement : Measurement
+        The measurement which contains the datapoints.
+    index_map : np.ndarray
+        The indices of the datapoints shown in the parent plot.
+    index : int
+        The position in index_map of the first datapoint to show.
+
+    '''
     
     def __init__(self, parent : MeasurementDataplot, measurement : Measurement,
                  index_map : np.ndarray, index : int):
+        '''
+        Loads the layout, connects all buttons and draws the first four datapoints.
+        '''
         super().__init__()
         file_prefix = os.path.dirname(os.path.abspath(__file__)) + "/ui_files/"
         uic.loadUi(file_prefix + "/datapoint_plot_dialog.ui", self)
@@ -163,21 +186,49 @@ class DatapointPlotDialog(QDialog):
         self.nr_br_tb.clicked.connect(lambda event: self.__show_more_info__(event, "br"))
         
     def __fill_legend_labels__(self, label, filename):
+        '''
+        Shows a symbol of the legend in a label.
+
+        Parameters
+        ----------
+        label : QLabel
+            The label to fill.
+        filename : str
+            The filename of the image.
+
+        '''
         pixmap = QPixmap(filename)
         scaled_pixmap = pixmap.scaled(label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
         label.setPixmap(scaled_pixmap)
         
     def __plot_multiple_datapoints__(self, index1, index2, index3, index4):
+        '''
+        Draws four datapoints in the order top left, top right, bottom left, bottom right.
+        '''
         self.__plot_datapoint__(index1, "tl")
         self.__plot_datapoint__(index2, "tr")
         self.__plot_datapoint__(index3, "bl")
         self.__plot_datapoint__(index4, "br")
         
     def __correct_index__(self, index):
+        '''
+        Continues at the other end if an index is outside of the measurement.
+        '''
         return index % len(self.index_map)
         #return (index-self.parent.start_index)%(self.parent.end_index - self.parent.start_index) + self.parent.start_index
         
     def __plot_datapoint__(self, index, direction):
+        '''
+        Draws all selected curves of a datapoint and marks it in the parent plot.
+
+        Parameters
+        ----------
+        index : int
+            The position of the datapoint in index_map.
+        direction : str
+            The place to draw to ("tl", "tr", "bl" or "br").
+
+        '''
         index = self.__correct_index__(index)
         self.indexes[direction] = index
         datapoint = self.datapoint_subset[index]
@@ -266,6 +317,22 @@ class DatapointPlotDialog(QDialog):
         self.nr_spinboxes[direction].setValue(index)
         
     def draw_datapoint_on_parent(self, datapoint, direction, index, delete_old_point=True):
+         '''
+         Marks a datapoint in the parent plot, in the quantity which is shown there.
+
+         Parameters
+         ----------
+         datapoint : MeasurementDataPoint
+             The datapoint to mark.
+         direction : str
+             The place of the datapoint in this dialog.
+         index : int
+             The number written next to the marker.
+         delete_old_point : bool
+             False if the parent axes were cleared and the old marker does not exist
+             anymore.
+
+         '''
          if self.parent.temperature_dependent:
              x = datapoint.sample_rdp.temperature
          else:
@@ -324,8 +391,27 @@ class DatapointPlotDialog(QDialog):
          self.parent.figure_canvas.draw()
         
     def __print_datapoint_info__(self, datapoint, index, direction):
+        '''
+        Shows the fit parameters with their errors, the field and the temperature.
+
+        Parameters
+        ----------
+        datapoint : MeasurementDataPoint
+            The datapoint to describe.
+        index : int
+            The number of the datapoint.
+        direction : str
+            The place of the datapoint in this dialog.
+
+        '''
         def asign_text(label, value, error=None):
+            '''
+            Writes a value and, if given, its error to a label.
+            '''
             def formatter(num):
+                '''
+                Uses the scientific notation for small numbers only.
+                '''
                 if abs(num) > 1e-1:
                     return str(round(num, 2))
                 return f"{num:.2e}"
@@ -335,6 +421,8 @@ class DatapointPlotDialog(QDialog):
             else:
                 label.setText(formatter(value) + " \u00B1 " + formatter(error))
                 
+        # fit_coeff contains amplitude, offset, slope and center; the errors are the square
+        # roots of the diagonal elements of the covariance matrix
         asign_text(self.nr_labels[direction], index)
         asign_text(self.amplitude_labels[direction],
                    datapoint.datapoint_result["fit_coeff"][0],
@@ -352,49 +440,92 @@ class DatapointPlotDialog(QDialog):
         asign_text(self.temp_labels[direction], datapoint.sample_rdp.temperature)
         
     def __previous_large_index_change__(self, event):
+        '''
+        Shows the first four datapoints.
+        '''
         self.__plot_multiple_datapoints__(0, 1, 2, 3)
         
     def __previous_medium_index_change__(self, event):
+        '''
+        Goes back by 24 datapoints.
+        '''
         for direction in ["tl", "tr", "bl", "br"]:
             self.__plot_datapoint__(self.indexes[direction] - 24, direction)
         
     def __previous_small_index_change__(self, event):
+        '''
+        Goes back by four datapoints.
+        '''
         for direction in ["tl", "tr", "bl", "br"]:
             self.__plot_datapoint__(self.indexes[direction] - 4, direction)
     
     def __previous_xsmall_index_change__(self, event):
+        '''
+        Goes back by one datapoint.
+        '''
         for direction in ["tl", "tr", "bl", "br"]:
             self.__plot_datapoint__(self.indexes[direction] - 1, direction)
         
     def __next_large_index_change__(self, event):
+        '''
+        Shows the last four datapoints.
+        '''
         self.__plot_multiple_datapoints__(len(self.index_map) - 4,
                                           len(self.index_map) - 3,
                                           len(self.index_map) - 2,
                                           len(self.index_map) - 1)
         
     def __next_medium_index_change__(self, event):
+        '''
+        Goes forward by 24 datapoints.
+        '''
         for direction in ["tl", "tr", "bl", "br"]:
             self.__plot_datapoint__(self.indexes[direction] + 24, direction)
         
     def __next_small_index_change__(self, event):
+        '''
+        Goes forward by four datapoints.
+        '''
         for direction in ["tl", "tr", "bl", "br"]:
             self.__plot_datapoint__(self.indexes[direction] + 4, direction)
             
     def __next_xsmall_index_change__(self, event):
+        '''
+        Goes forward by one datapoint.
+        '''
         for direction in ["tl", "tr", "bl", "br"]:
             self.__plot_datapoint__(self.indexes[direction] + 1, direction)
             
     def __set_datapoints_from_spinboxes__(self, event):
+        '''
+        Redraws the datapoints chosen in the spinboxes, also after a curve was switched on
+        or off.
+
+        '''
         for direction in ["tl", "tr", "bl", "br"]:
             self.__plot_datapoint__(self.nr_spinboxes[direction].value(), direction)
             
     def __show_more_info__(self, event, direction):
+        '''
+        Opens the overlay with detailed information below the clicked button.
+
+        Parameters
+        ----------
+        event : bool
+            The state of the button, not used.
+        direction : str
+            The place of the datapoint in this dialog.
+
+        '''
         self.more_info_widget.hide()
         self.more_info_widget.display_infos(self.datapoint_subset[self.indexes[direction]], self.indexes[direction])
         self.more_info_widget.show_widget((self.nr_toolboxes[direction].x() + self.nr_toolboxes[direction].width(),
                                            self.nr_toolboxes[direction].y() + self.nr_toolboxes[direction].height()))
     
     def __init_popup_menu__(self):
+        '''
+        Creates the context menu to copy curves to the clipboard.
+        '''
         self.popMenu = QMenu(self)
         self.current_popup_direction = None
         
@@ -419,6 +550,9 @@ class DatapointPlotDialog(QDialog):
             self.copy_sample_without_background_fit_action.triggered.connect(self.__copy_sample_without_background_fit__)
     
     def __copy_sample__(self, event):
+        '''
+        Copies position and voltage of the sample scan as tab separated text.
+        '''
         dp = self.datapoints[self.current_popup_direction]
         final_string = ""
         for x, y in zip(dp.sample_rdp.raw_position, dp.sample_rdp.raw_voltage):
@@ -426,6 +560,9 @@ class DatapointPlotDialog(QDialog):
         pyperclip.copy(final_string)
         
     def __copy_sample_fit__(self, event):
+        '''
+        Copies the fit of the sample scan as tab separated text.
+        '''
         dp = self.datapoints[self.current_popup_direction]
         final_string = ""
         if self.parent.center_mode == "free":
@@ -450,6 +587,9 @@ class DatapointPlotDialog(QDialog):
         pyperclip.copy(final_string)
         
     def __copy_background__(self, event):
+        '''
+        Copies position and voltage of the background scan as tab separated text.
+        '''
         
         dp = self.datapoints[self.current_popup_direction]
         final_string = ""
@@ -458,6 +598,9 @@ class DatapointPlotDialog(QDialog):
         pyperclip.copy(final_string)
         
     def __copy_background_fit__(self, event):
+        '''
+        Copies the fit of the background scan as tab separated text.
+        '''
         dp = self.datapoints[self.current_popup_direction]
         final_string = ""
         if self.parent.center_mode == "free":
@@ -482,6 +625,9 @@ class DatapointPlotDialog(QDialog):
         pyperclip.copy(final_string)
         
     def __copy_sample_without_background__(self, event):
+        '''
+        Copies the subtracted scan as tab separated text.
+        '''
         dp = self.datapoints[self.current_popup_direction]
         final_string = ""
         for x, y in zip(*subtract_background(dp.sample_rdp, dp.background_rdp)):
@@ -489,6 +635,9 @@ class DatapointPlotDialog(QDialog):
         pyperclip.copy(final_string)
         
     def __copy_sample_without_background_fit__(self, event):
+        '''
+        Copies the fit of the subtracted scan as tab separated text.
+        '''
         dp = self.datapoints[self.current_popup_direction]
         final_string = ""
         if self.parent.center_mode == "free":
@@ -513,30 +662,45 @@ class DatapointPlotDialog(QDialog):
         pyperclip.copy(final_string)
             
     def __show_popup_menu_tl__(self, event):
+        '''
+        Opens the context menu for the top left plot on a right click.
+        '''
         if event.button == 3:
             cursor = QCursor()
             self.current_popup_direction = "tl"
             self.popMenu.popup(cursor.pos())
             
     def __show_popup_menu_tr__(self, event):
+        '''
+        Opens the context menu for the top right plot on a right click.
+        '''
         if event.button == 3:
             cursor = QCursor()
             self.current_popup_direction = "tr"
             self.popMenu.popup(cursor.pos())
             
     def __show_popup_menu_bl__(self, event):
+        '''
+        Opens the context menu for the bottom left plot on a right click.
+        '''
         if event.button == 3:
             cursor = QCursor()
             self.current_popup_direction = "bl"
             self.popMenu.popup(cursor.pos())
             
     def __show_popup_menu_br__(self, event):
+        '''
+        Opens the context menu for the bottom right plot on a right click.
+        '''
         if event.button == 3:
             cursor = QCursor()
             self.current_popup_direction = "br"
             self.popMenu.popup(cursor.pos())
     
     def closeEvent(self, event):
+        '''
+        Removes the red markers from the parent plot when the dialog is closed.
+        '''
         for scatter_item in self.scatter_items.values():
             scatter_item.remove()
         for annotate_item in self.annotate_items.values():

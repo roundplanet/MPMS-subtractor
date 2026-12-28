@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Point-by-point subtraction of a background scan from a sample scan.
+
 Created on Mon May 12 16:25:08 2025
 
 @author: kaisjuli
@@ -28,8 +30,11 @@ def subtract_background(sample_rdp : AbstractRawDataPoint, background_rdp : Abst
     tuple(np.ndarray, np.ndarray)
         The interpolated position of the moment and the subtracted voltage signal.
     '''
+    # only the range covered by both scans can be subtracted
     min_pos : float = max([np.min(sample_rdp.raw_position), np.min(background_rdp.raw_position)])
     max_pos : float = min([np.max(sample_rdp.raw_position), np.max(background_rdp.raw_position)])
+    # both scans are measured at slightly different positions, so they are interpolated onto
+    # one common grid with as many points as the sample scan
     positions : np.ndarray = np.linspace(min_pos, max_pos, len(sample_rdp.raw_position))
     sample_interp : np.ndarray = np.interp(positions, sample_rdp.raw_position, sample_rdp.raw_voltage)
     background_interp : np.ndarray = np.interp(positions, background_rdp.raw_position, background_rdp.raw_voltage)

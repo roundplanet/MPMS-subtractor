@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Dipole response of the second order gradiometer and the fit of it to a measured scan.
+
 Created on Mon May 12 13:55:18 2025
 
 @author: kaisjuli
@@ -10,6 +12,22 @@ from scipy.optimize import curve_fit
 #from ..constants import COIL_RADIUS, COIL_DISTANCE, SYSTEM_CALIBRATION, DC_CALIBRATION_FACTOR
 
 def gradiometer_function(COIL_RADIUS : float, COIL_DISTANCE : float) -> callable:
+    '''
+    Creates the response function of a second order gradiometer with a free center.
+
+    Parameters
+    ----------
+    COIL_RADIUS : float
+        The radius of the pickup coils, in the unit of the scan position.
+    COIL_DISTANCE : float
+        The distance between the center and the outer coils, in the same unit.
+
+    Returns
+    ----------
+    callable
+        The function voltage(z, A, S, m, C), which can be passed to curve_fit.
+
+    '''
 
     def gradiometer_function(z : float, A : float, S : float, m : float, C : float) -> float:
         '''
@@ -118,6 +136,7 @@ def fit_signal(position : np.ndarray,
 
     '''
     if p0 is None:
+        # amplitude, offset, slope and center; 37 mm is a typical center of the MPMS3
         p0 : list[float] = [0, np.mean(voltage), 0, 37]
     if fixed_center:
         result = curve_fit(

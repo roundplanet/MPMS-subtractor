@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Main window of the program.
+
 Created on Tue May 13 09:21:06 2025
 
 @author: kaisjuli
@@ -28,8 +30,22 @@ from .constantsdialog import ConstantsDialog
 from ..data import Measurement, MeasurementContainer
 
 class MainWindow(QMainWindow):
+    '''
+    The main window with the file list, the log console and the area for the plot windows.
+
+    Attributes
+    ----------
+    measurements : MeasurementContainer
+        All opened measurements.
+    starting_dir : str
+        The folder in which the next open dialog starts.
+
+    '''
     
     def __init__(self) -> None:
+        '''
+        Loads the layout, adds the side panes and connects the menu.
+        '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/main_window.ui", self)
         
@@ -86,6 +102,11 @@ class MainWindow(QMainWindow):
         
         
     def open_measurement(self):
+        '''
+        Asks for sample, background and constants files and adds one measurement per sample
+        file.
+
+        '''
         open_measurement_dialog = OpenMeasurementDialog(self.starting_dir)
         if open_measurement_dialog.exec():
             self.starting_dir : str = open_measurement_dialog.starting_dir
@@ -97,16 +118,39 @@ class MainWindow(QMainWindow):
                                      open_measurement_dialog.direct_mapping_cb.isChecked())
         
     def convert_measurement_from_scan(self):
+        '''
+        Opens the dialog to recover datapoints from a .scans.rw.dat file.
+        '''
         open_measurement_from_scan_dialog = ConvertMeasurementFromScanDialog()
         if open_measurement_from_scan_dialog.exec():
             open_measurement_from_scan_dialog.convert()
             
     def convert_he3_raw_data(self):
+        '''
+        Opens the dialog to insert the He3 temperatures into a raw file.
+        '''
         convert_he3_raw_data_dialog = ConvertHe3RawDataDialog()
         if convert_he3_raw_data_dialog.exec():
             convert_he3_raw_data_dialog.convert()
     
     def add_measurement(self, sample_filename, background_filename, constants_filename, device, direct_mapping = True):
+        '''
+        Loads a measurement, adds it to the file list and opens its plot.
+
+        Parameters
+        ----------
+        sample_filename : str
+            The raw datafile of the sample.
+        background_filename : str | None
+            The raw datafile of the background.
+        constants_filename : str
+            The file with the constants of the device.
+        device : str
+            The device, "MPMS3" or "MPMS".
+        direct_mapping : bool
+            If the scans are matched by their order.
+
+        '''
         measurement = self.measurements.add(sample_filename, background_filename, constants_filename, device, direct_mapping)
         
         collapsible = FileCollapsibleWidget(measurement)
@@ -117,6 +161,15 @@ class MainWindow(QMainWindow):
         collapsible.plot_windows.append(sub)
         
     def delete_measurement(self, measurement):         
+        '''
+        Removes a measurement from the container and the file list.
+
+        Parameters
+        ----------
+        measurement : Measurement
+            The measurement to remove.
+
+        '''
         self.measurements.remove(measurement)
         for index in range(self._file_list.layout().count()):
             if measurement == self._file_list.layout().itemAt(index).widget().measurement:
@@ -143,6 +196,9 @@ class MainWindow(QMainWindow):
     """
         
     def plot_multiple_measurement(self):
+        '''
+        Asks for several measurements and ranges and shows them in a common plot.
+        '''
         dialog = MultiplePlotDialog(self.measurements)
         if dialog.exec() and dialog.scroll_layout.count() > 0:
             widget_measurements = []
@@ -154,6 +210,7 @@ class MainWindow(QMainWindow):
                 measurement = widget.measurements[widget.measurement_cb.currentIndex()]
                 T = measurement.temperature
                 H = measurement.field
+                # only the datapoints inside of the chosen temperature and field range
                 index_map = np.argwhere((T >= widget.T_min_sb.value()) & (T <= widget.T_max_sb.value()) & \
                                         (H >= widget.H_min_sb.value()) & (H <= widget.H_max_sb.value())).T[0]
                 widget_labels.append(widget.label_le.text())
@@ -169,6 +226,9 @@ class MainWindow(QMainWindow):
                 collapsible.plot_windows.append(sub)
                 
     def closeEvent(self, event):
+        '''
+        Closes all datapoint dialogs, which are independent windows, with the main window.
+        '''
         for subwindow in self.mdiArea.subWindowList():
             for dialog in reversed(subwindow.measurement_dataplot.dialogs):
                 dialog.close()
@@ -176,21 +236,36 @@ class MainWindow(QMainWindow):
                           
         
     def close_all_mdi_subwindows(self):
+        '''
+        Closes all plot windows.
+        '''
         self.mdiArea.closeAllSubWindows()
         for widget in self.mdiArea.subWindowList():
             self.mdiArea.removeSubWindow(widget)
         
     def minimize_all_mdi_subwindows(self):
+        '''
+        Minimizes all plot windows.
+        '''
         for window in self.mdiArea.subWindowList():
             window.showMinimized()
         
     def cascade_all_mdi_subwindows(self):
+        '''
+        Arranges all plot windows behind each other.
+        '''
         self.mdiArea.cascadeSubWindows()
         
     def tile_all_mdi_subwindows(self):
+        '''
+        Arranges all plot windows next to each other.
+        '''
         self.mdiArea.tileSubWindows()
         
     def show_constants(self):
+        '''
+        Shows the constants of the MPMS3.
+        '''
         ConstantsDialog().exec()
         
 if __name__ == "__main__":

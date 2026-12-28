@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Overlay with detailed information about a single datapoint.
+
 Created on Fri May 30 14:33:53 2025
 
 @author: kaisjuli
@@ -112,6 +114,15 @@ class DatapointInfoWidget(QWidget):
     
     
     def __init__(self, parent : DatapointPlotDialog) -> None:
+        '''
+        Loads the layout and places the widget on top of the dialog.
+
+        Parameters
+        ----------
+        parent : DatapointPlotDialog
+            The dialog on which the widget should appear.
+
+        '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/datapoint_info_widget.ui", self)
         
@@ -140,6 +151,9 @@ class DatapointInfoWidget(QWidget):
         '''
         
         def formatter(num):
+            '''
+            Uses the scientific notation for small numbers only.
+            '''
             if abs(num) > 1e-1:
                 return str(round(num, 2))
             return f"{num:.2e}"

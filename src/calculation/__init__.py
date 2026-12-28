@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Numerical core: background subtraction, dipole fit and conversion to a magnetic moment.
+
 Created on Mon May 12 14:24:35 2025
 
 @author: kaisjuli

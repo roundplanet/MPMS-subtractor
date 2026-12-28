@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Dialog to insert the He3 temperatures into a raw datafile.
+
 Created on Fri Oct 31 13:39:13 2025
 
 @author: kaisjuli
@@ -33,8 +35,25 @@ def count_header_lines(filename : str) -> int:
     raise ValueError("No [Data] section found in {}".format(filename))
 
 class ConvertHe3RawDataDialog(QDialog):
+    '''
+    In He3 measurements the raw file (.rw.dat) does not contain the temperature of the He3
+    insert. The dialog takes it from the .dat file and writes a corrected raw file.
+
+    Attributes
+    ----------
+    sample_filename : str | None
+        The .dat file with the He3 temperatures.
+    sample_raw_filename : str | None
+        The raw file to be corrected.
+    save_filename : str | None
+        The new raw file.
+
+    '''
     
     def __init__(self) -> None:
+        '''
+        Loads the layout. OK is only enabled after all three files are chosen.
+        '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/convert_he3_raw_data_dialog.ui", self)
         self.buttonBox.button(QDialogButtonBox.Cancel).setText("Cancel")
@@ -48,6 +67,9 @@ class ConvertHe3RawDataDialog(QDialog):
         self.save_filename_pb.clicked.connect(self.browse_save_filename)
         
     def browse_sample_filename(self, event):
+        '''
+        Asks for the .dat file. Cancelling keeps the previous choice.
+        '''
         filename : str = QFileDialog.getOpenFileName(self, "Open sample file", 'C:', "*.dat")[0]
         if filename == "":
             return
@@ -57,6 +79,9 @@ class ConvertHe3RawDataDialog(QDialog):
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
         
     def browse_sample_raw_filename(self, event):
+        '''
+        Asks for the raw file. Cancelling keeps the previous choice.
+        '''
         filename : str = QFileDialog.getOpenFileName(self, "Open sample raw file", 'C:', "*.rw.dat")[0]
         if filename == "":
             return
@@ -66,6 +91,9 @@ class ConvertHe3RawDataDialog(QDialog):
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
             
     def browse_save_filename(self, event):
+        '''
+        Asks for the new filename. Cancelling keeps the previous choice.
+        '''
         filename : str = QFileDialog.getSaveFileName(self, "Save converted file", 'C:', "*.rw.dat")[0]
         if filename == "":
             return
@@ -75,6 +103,12 @@ class ConvertHe3RawDataDialog(QDialog):
             self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
             
     def convert(self):
+        '''
+        Replaces the low, high and average temperature of every scan by the He3 temperature
+        measured closest in time and saves the new raw file.
+
+        '''
+        # column 1 is the time and column 72 the He3 temperature
         data = np.loadtxt(self.sample_filename, skiprows=count_header_lines(self.sample_filename), delimiter=",", usecols=(1,72))
         
         lines = []
@@ -87,9 +121,11 @@ class ConvertHe3RawDataDialog(QDialog):
                 if header_over:
                     if "," in line:
                         timestamp = float(line.split(",")[1])
+                    # the information line has no time, so it is completed with the first data line after it
                     if info_line is not None:
                         cache_1 = info_line.split(";")
                         temp = data[np.argmin(np.abs(data[:, 0] - timestamp)), 1]
+                        # elements 1 to 3 are "low temp", "high temp" and "avg. temp"
                         for i in [1, 2, 3]:
                             cache_2 = cache_1[i].split(" ")
                             cache_2[-2] = str(temp)

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Data model: raw files, their scans (raw datapoints) and the measurements built from them.
+
 Created on Mon May 12 13:51:05 2025
 
 @author: kaisjuli

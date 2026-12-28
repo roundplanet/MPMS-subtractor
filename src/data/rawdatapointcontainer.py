@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Container for the scans of a raw datafile.
+
 Created on Mon May 12 13:36:39 2025
 
 @author: kaisjuli
@@ -28,6 +30,9 @@ class RawDataPointContainer():
     """
     
     def __init__(self) -> None:
+        '''
+        Creates an empty container.
+        '''
         self.container : list[AbstractRawDataPoint] = []
         
     def add(self, info : str | dict[str, float], data : list[str] | array, device : str) -> None:

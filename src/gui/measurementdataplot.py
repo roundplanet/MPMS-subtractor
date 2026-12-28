@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Plot of the magnetic moment (or a derived quantity) against temperature or field.
+
 Created on Wed May 14 14:44:37 2025
 
 @author: kaisjuli
@@ -42,9 +44,32 @@ def is_missing(value : str | float | None) -> bool:
         return True
 
 class MeasurementDataplot(QWidget):
+    '''
+    Plots one or several measurements. A right click opens the menu to change the shown
+    quantity, a double click on a datapoint shows its scans and a click on a legend entry
+    hides the measurement.
+
+    Attributes
+    ----------
+    measurements : list[Measurement]
+        The plotted measurements.
+    index_maps : list[np.ndarray | None]
+        The indices of the plotted datapoints of each measurement, None for all.
+    labels : list[str] | None
+        The legend entries.
+    magnetisation_mode : str
+        The shown quantity: "moment", "moment mu bohr", "mass magnetisation", "molar
+        magnetisation", or the susceptibilities "volume", "mass" and "molar".
+    center_mode : str
+        If the fits with a "free" or a "fixed" center are shown.
+
+    '''
     
     def __init__(self, measurements : list[Measurement], index_maps : list[np.ndarray | None],
                  labels : list[str] = None):
+        '''
+        Creates the plot and draws all measurements.
+        '''
         super().__init__()
         
         self.dialogs = []
@@ -73,6 +98,9 @@ class MeasurementDataplot(QWidget):
         self.figure_canvas.mpl_connect("button_press_event", self.actionClick2)
     
     def __init_widget__(self):
+        '''
+        Creates the figure and the toolbar.
+        '''
         self.figure = Figure()
         self.figure_canvas = FigureCanvas(self.figure)
         self.toolbar = NavigationToolbar(self.figure_canvas, self)
@@ -90,6 +118,9 @@ class MeasurementDataplot(QWidget):
         #self.figure_canvas.draw()
         
     def __init_legend__(self):
+        '''
+        Creates a legend with clickable entries.
+        '''
         self.legend = self.ax.legend()
         for handler in self.legend.legend_handles:
             handler.set_picker(True)
@@ -101,6 +132,19 @@ class MeasurementDataplot(QWidget):
         
         
     def plot_measurement_data(self, measurement, index_map, label=None):
+        '''
+        Draws a measurement in the currently selected quantity.
+
+        Parameters
+        ----------
+        measurement : Measurement
+            The measurement to draw.
+        index_map : np.ndarray | None
+            The indices of the datapoints, None for all.
+        label : str | None
+            The legend entry.
+
+        '''
         index_map : np.ndarray = index_map if index_map is not None else np.arange(len(measurement))
         
         if self.temperature_dependent:
@@ -118,6 +162,7 @@ class MeasurementDataplot(QWidget):
                 y = measurement.moment_subset(index_map)
             elif self.center_mode == "fixed":
                 y = measurement.moment_fixed_ctr_subset(index_map)
+            # 1 mu_B per formula unit corresponds to 5585 emu/mol; the mass is given in mg
             y = 1000 * y * float(measurement.sample_rdf.sample_molar_mass) / (float(measurement.sample_rdf.sample_mass) * 5585)
         elif self.magnetisation_mode == "mass magnetisation":
             if self.center_mode == "free":
@@ -151,12 +196,16 @@ class MeasurementDataplot(QWidget):
                                  1/y if self.inverse else y,
                                  label = label,
                                  picker = True)
+        # needed to identify the datapoint after a click
         artist.measurement = measurement
         artist.in_legend = False
         artist.index_map = index_map
         self.figure_canvas.draw()
     
     def __replot__(self):
+        '''
+        Clears the axes and draws everything again after a setting was changed.
+        '''
         self.ax.cla()
         self.ax.yaxis.set_major_formatter('{x:.2e}')
         if self.log_x:
@@ -217,6 +266,7 @@ class MeasurementDataplot(QWidget):
             
         for dialog in self.dialogs:
             for direction in ["tl", "tr", "bl", "br"]:
+                # the old markers were already deleted together with the axes
                 dialog.draw_datapoint_on_parent(dialog.datapoints[direction],
                                                 direction,
                                                 dialog.indexes[direction],
@@ -225,6 +275,16 @@ class MeasurementDataplot(QWidget):
                                           direction)
         
     def actionClick(self, event):
+        '''
+        Hides or shows a measurement by its legend entry, or opens the datapoint dialog
+        after a double click on a datapoint.
+
+        Parameters
+        ----------
+        event : PickEvent
+            The event with the clicked element.
+
+        '''
         if event.artist.in_legend:
             handler = event.artist
             scatter = self.map_legend_to_scatter[handler]
@@ -247,6 +307,9 @@ class MeasurementDataplot(QWidget):
             dialog.show()
         
     def __init_popup_menu__(self):
+        '''
+        Creates the context menu. Options which exclude each other form a group.
+        '''
         self.popMenu = QMenu(self)
         
         self.moment_T_action = self.popMenu.addAction("M(T)")
@@ -338,18 +401,32 @@ class MeasurementDataplot(QWidget):
         
         
     def plot_m_T(self, event):
+        '''
+        Plots against the temperature.
+        '''
         self.temperature_dependent = True
         self.__replot__()
         
     def plot_m_H(self, event):
+        '''
+        Plots against the field.
+        '''
         self.temperature_dependent = False
         self.__replot__()
         
     def plot_magnetic_moment(self, event):
+        '''
+        Shows the magnetic moment in emu.
+        '''
         self.magnetisation_mode = "moment"
         self.__replot__()
         
     def plot_moment_mu_bohr(self, event):
+        '''
+        Shows the moment in Bohr magnetons per formula unit, if mass and molar mass are
+        known.
+
+        '''
         for measurement in self.measurements:
             if is_missing(measurement.sample_rdf.sample_molar_mass):
                 self.window()._console.append("> No molar mass is specified in measurement '{}'".format(measurement.name))
@@ -363,6 +440,9 @@ class MeasurementDataplot(QWidget):
         self.__replot__()
         
     def plot_mass_magnetisation(self, event):
+        '''
+        Shows the moment per mass, if the mass is known.
+        '''
         for measurement in self.measurements:
             if is_missing(measurement.sample_rdf.sample_mass):
                 self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
@@ -372,6 +452,9 @@ class MeasurementDataplot(QWidget):
         self.__replot__()
         
     def plot_molar_magnetisation(self, event):
+        '''
+        Shows the moment per mol, if mass and molar mass are known.
+        '''
         for measurement in self.measurements:
             if is_missing(measurement.sample_rdf.sample_molar_mass):
                 self.window()._console.append("> No molar mass is specified in measurement '{}'".format(measurement.name))
@@ -385,6 +468,9 @@ class MeasurementDataplot(QWidget):
         self.__replot__()
         
     def plot_volume_susceptibility(self, event):
+        '''
+        Shows the volume susceptibility M/H, if mass and density are known.
+        '''
         for measurement in self.measurements:
             if is_missing(measurement.sample_rdf.sample_density):
                 self.window()._console.append("> No density is specified in measurement '{}'".format(measurement.name))
@@ -398,6 +484,9 @@ class MeasurementDataplot(QWidget):
         self.__replot__()
         
     def plot_mass_susceptibility(self, event):
+        '''
+        Shows the mass susceptibility M/H, if the mass is known.
+        '''
         for measurement in self.measurements:
             if is_missing(measurement.sample_rdf.sample_mass):
                 self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
@@ -407,6 +496,9 @@ class MeasurementDataplot(QWidget):
         self.__replot__()
         
     def plot_molar_susceptibility(self, event):
+        '''
+        Shows the molar susceptibility M/H, if mass and molar mass are known.
+        '''
         for measurement in self.measurements:
             if is_missing(measurement.sample_rdf.sample_molar_mass):
                 self.window()._console.append("> No molar mass is specified in measurement '{}'".format(measurement.name))
@@ -420,19 +512,31 @@ class MeasurementDataplot(QWidget):
         self.__replot__()
         
     def plot_free_center(self, event):
+        '''
+        Uses the fits with a free center.
+        '''
         self.center_mode = "free"
         self.__replot__()
         
     def plot_fixed_center(self, event):
+        '''
+        Uses the fits with a fixed center.
+        '''
         self.center_mode = "fixed"
         self.__replot__()
         
     def plot_inverse(self, event):
+        '''
+        Switches between a quantity and its inverse.
+        '''
         self.inverse = not self.inverse
         self.inverse_action.setChecked(self.inverse)
         self.__replot__()
     
     def plot_log_x(self, event):
+        '''
+        Switches the logarithmic x-axis on or off.
+        '''
         self.log_x = not self.log_x
         self.log_x_action.setChecked(self.log_x)
         if self.log_x:
@@ -442,6 +546,9 @@ class MeasurementDataplot(QWidget):
         self.figure_canvas.draw()
         
     def plot_log_y(self, event):
+        '''
+        Switches the logarithmic y-axis on or off.
+        '''
         self.log_y = not self.log_y
         self.log_y_action.setChecked(self.log_y)
         if self.log_y:
@@ -451,6 +558,9 @@ class MeasurementDataplot(QWidget):
         self.figure_canvas.draw()
     
     def actionClick2(self, event):
+        '''
+        Opens the context menu on a right click.
+        '''
         if event.button == 3:
             cursor = QCursor()
             self.popMenu.popup(cursor.pos())

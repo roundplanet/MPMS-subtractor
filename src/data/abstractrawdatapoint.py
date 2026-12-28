@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Common interface of the raw datapoints of all supported devices.
+
 Created on Mon Mar 30 15:51:23 2026
 
 @author: kaisjuli
@@ -10,8 +12,21 @@ if TYPE_CHECKING:
     import numpy as np
     
 class AbstractRawDataPoint():
+    '''
+    Base class of a single raw scan. Every supported device implements the properties below,
+    so that the calculation does not depend on the device.
+
+    Attributes
+    ----------
+    device : str
+        The name of the device, "MPMS3" or "MPMS".
+
+    '''
     
     def __init__(self, device : str) -> None:
+        '''
+        Stores the name of the device.
+        '''
         self.device : str = device
         
     @property

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Unused predecessor of DatapointPlotDialog, not compatible with the current classes.
+
 Created on Wed May 14 16:06:45 2025
 
 @author: kaisjuli
@@ -21,8 +23,24 @@ from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as Navigatio
 from ..calculation import gradiometer_function, subtract_background
 
 class DatapointPlot(QDialog):
+    '''
+    Shows a single datapoint. Replaced by DatapointPlotDialog and not used anymore.
+    '''
     
     def __init__(self, parent : MeasurementDataplot, measurement : Measurement, index : int):
+        '''
+        Creates the plot of the given datapoint.
+
+        Parameters
+        ----------
+        parent : MeasurementDataplot
+            The plot from which the dialog was opened.
+        measurement : Measurement
+            The measurement which contains the datapoint.
+        index : int
+            The index of the datapoint.
+
+        '''
         super().__init__()
         
         self.__init_widget__()
@@ -36,6 +54,9 @@ class DatapointPlot(QDialog):
         self.figure_canvas.mpl_connect("button_press_event", self.actionClick2)
     
     def __init_widget__(self):
+        '''
+        Creates the figure, the toolbar and the buttons.
+        '''
         self.figure = Figure()
         self.figure_canvas = FigureCanvas(self.figure)
         self.toolbar = NavigationToolbar(self.figure_canvas, self)
@@ -60,6 +81,9 @@ class DatapointPlot(QDialog):
         #self.figure_canvas.draw()
         
     def plot_datapoint_data(self):
+        '''
+        Marks the datapoint in the parent plot and draws its scans and the fit.
+        '''
         self.parent.scatter_item_dp.remove()
         self.parent.scatter_item_dp = self.parent.ax.scatter(
             self.datapoint.sample_rdp.temperature,
@@ -77,6 +101,9 @@ class DatapointPlot(QDialog):
         self.figure_canvas.draw()
         
     def change_to_previous_datapoint(self, event):
+        '''
+        Shows the previous datapoint and updates the buttons.
+        '''
         new_index = self.index - 1
         if new_index == self.parent.start_index:
             self.previous_button.setEnabled(False)
@@ -85,6 +112,9 @@ class DatapointPlot(QDialog):
         self.change_datapoint(new_index)
         
     def change_to_next_datapoint(self, event):
+        '''
+        Shows the next datapoint and updates the buttons.
+        '''
         new_index = self.index + 1
         if new_index == self.parent.end_index - 1:
             self.next_button.setEnabled(False)
@@ -93,16 +123,31 @@ class DatapointPlot(QDialog):
         self.change_datapoint(new_index)
         
     def change_datapoint(self, new_index):
+        '''
+        Shows the datapoint with the given index.
+
+        Parameters
+        ----------
+        new_index : int
+            The index of the datapoint.
+
+        '''
         self.index : int = new_index
         self.datapoint : MeasurementDataPoint = self.measurement[new_index]
         self.plot_datapoint_data()
         
     def actionClick(self, event):
+        '''
+        Reacts to a click on a curve, only for debugging.
+        '''
         if event.mouseevent.dblclick:
             print(event.mouseevent.dblclick)
             print(event)
         
     def actionClick2(self, event):
+        '''
+        Opens a placeholder context menu on a right click.
+        '''
         if event.button == 3:
             self.popMenu = QMenu(self)
             self.popMenu.addAction("test")

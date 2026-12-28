@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Dialog to combine several measurements in one plot.
+
 Created on Fri May 23 10:27:00 2025
 
 @author: kaisjuli
@@ -17,8 +19,27 @@ from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
 from .multipleplotscrollwidget import MultiplePlotScrollWidget
 
 class MultiplePlotDialog(QDialog):
+    '''
+    Every line of the dialog selects a measurement, a temperature and field range and a
+    label. A preview can be drawn before the dialog is accepted.
+
+    Attributes
+    ----------
+    measurements : MeasurementContainer
+        All opened measurements.
+
+    '''
     
     def __init__(self, measurements) -> None:
+        '''
+        Loads the layout and creates the preview.
+
+        Parameters
+        ----------
+        measurements : MeasurementContainer
+            All opened measurements.
+
+        '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/multiple_plot_dialog.ui", self)
         self.measurements = measurements
@@ -35,6 +56,9 @@ class MultiplePlotDialog(QDialog):
         self.add_pb.setEnabled(len(measurements) > 0)
         
     def __add_new_scroll_widget__(self, event):
+        '''
+        Adds a line. Only the first one shows the column titles.
+        '''
         if len(self.scroll_layout) > 0:
             widget = MultiplePlotScrollWidget(self.measurements, show_labels=False)#
             widget.delete_pb.clicked.connect(lambda event: self.__delete_scroll_widget__(event, widget))
@@ -45,6 +69,17 @@ class MultiplePlotDialog(QDialog):
             self.scroll_layout.addWidget(widget)
         
     def __delete_scroll_widget__(self, event, widget):
+        '''
+        Removes a line.
+
+        Parameters
+        ----------
+        event : bool
+            The state of the button, not used.
+        widget : MultiplePlotScrollWidget
+            The line to remove.
+
+        '''
         for index in range(self.scroll_layout.count()):
             if widget == self.scroll_layout.itemAt(index).widget():
                 item = self.scroll_layout.takeAt(index)
@@ -54,6 +89,9 @@ class MultiplePlotDialog(QDialog):
                 return
             
     def __update_plot__(self, event):
+        '''
+        Draws the preview with the current selection.
+        '''
         self.ax.cla()
         
         labels = []

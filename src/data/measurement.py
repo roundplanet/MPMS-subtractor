@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+A measurement: all sample scans matched with their background scans, and the results.
+
 Created on Wed May 14 08:08:51 2025
 
 @author: kaisjuli
@@ -103,6 +105,24 @@ class Measurement():
                  device : str = "MPMS3",
                  direct_mapping : bool = True
         ) -> None:
+        '''
+        Loads all files and directly performs the subtraction and the fits.
+
+        Parameters
+        ----------
+        sample_filename : str | None
+            The raw datafile of the sample.
+        background_filename : str | None
+            The raw datafile of the background.
+        constants_filename : str | None
+            The file with the coil geometry and the calibration factors.
+        device : str
+            The device of the measurement, "MPMS3" or "MPMS".
+        direct_mapping : bool
+            True matches the scans by their order, False by temperature, field and scan
+            direction.
+
+        '''
         
         self.device : str = device
         self.direct_mapping : bool = direct_mapping
@@ -158,6 +178,15 @@ class Measurement():
             self.background_rdf : MPMS3RawDataFile | MPMSRawDataFile | None = None
             
     def __set_constants__(self, constants_filename : str) -> None:
+        '''
+        Reads the constants from a file with one "NAME,value" pair per line.
+
+        Parameters
+        ----------
+        constants_filename : str
+            The filename of the constants file.
+
+        '''
         self.constants = {}
         with open(constants_filename) as f:
             for line in f:
@@ -189,9 +218,11 @@ class Measurement():
         self.nr_not_matching_datapoints : int = 0
         if direct_mapping:
             if (self.sample_rdf is not None) and (self.background_rdf is not None):
+                # zip stops at the shorter file, the remaining sample scans have no partner
                 self.nr_not_matching_datapoints += max(0, len(self.sample_rdf) - len(self.background_rdf))
                 for s, b in zip(self.sample_rdf, self.background_rdf):
                     try:
+                        # tolerances: 0.25 K and 2 Oe
                         if abs(s.temperature - b.temperature) > 0.25 or abs(s.field - b.field) > 2:
                             #print(abs(s.temperature - b.temperature), abs(s.field - b.field))
                             self.nr_not_matching_datapoints += 1
@@ -207,6 +238,7 @@ class Measurement():
                     self.datapoints.add(None, b, self.constants)
         else:
             if (self.sample_rdf is not None) and (self.background_rdf is not None):
+                # maximal allowed deviations in K and Oe
                 max_temp_diff = 0.25
                 max_field_diff = 2
                 for s in self.sample_rdf:
@@ -216,6 +248,8 @@ class Measurement():
                             if bg is None:
                                 bg = b
                             else:
+                                # compare the previous best candidate (sum_1) with the new one (sum_2) by the sum of
+                                # the relative deviations; around zero field the absolute deviation is used
                                 diff_1 = abs(bg.temperature - s.temperature) / s.temperature
                                 diff_2 = abs(bg.field - s.field) / abs(s.field) if abs(s.field) > 1 else abs(bg.field - s.field)
                                 sum_1 = diff_1 + diff_2
@@ -595,6 +629,7 @@ class Measurement():
         '''
         timestamps : np.ndarray = np.zeros(len(self.datapoints))
         for index, dp in enumerate(self.datapoints):
+            # a datapoint is finished with the last point of its scan
             timestamps[index] : float = dp.sample_rdp.timestamp[-1]
         return timestamps
     

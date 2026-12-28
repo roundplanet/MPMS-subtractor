@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+A single datapoint: one sample scan, its background scan and the fit results.
+
 Created on Wed May 14 08:28:34 2025
 
 @author: kaisjuli
@@ -58,6 +60,24 @@ class MeasurementDataPoint():
                  background_rdp : AbstractRawDataPoint | None = None,
                  constants : dict[str, float] = None
         ) -> None:
+        '''
+        Stores the scans and directly performs all fits.
+
+        Parameters
+        ----------
+        sample_rdp : AbstractRawDataPoint | None
+            The scan with the sample.
+        background_rdp : AbstractRawDataPoint | None
+            The scan without the sample.
+        constants : dict[str, float]
+            The coil geometry and the calibration factors.
+
+        Raises
+        ----------
+        RuntimeError
+            If a fit does not converge.
+
+        '''
         
         self.sample_rdp : AbstractRawDataPoint | None = sample_rdp
         self.background_rdp : AbstractRawDataPoint | None = background_rdp
@@ -142,6 +162,7 @@ class MeasurementDataPoint():
             save_dict["fixed_ctr"] : float = fixed_ctr
             save_dict["p0"] : list[float] = [0, np.mean(voltage), 0, fixed_ctr]
             #try:
+            # fit with a free center; res[0] are the coefficients, res[1] is the covariance matrix
             res : list[np.ndarray] = fit_signal(pos, voltage, self.constants, save_dict["p0"])
             save_dict["moment"] : float = convert_amplitude_to_moment(res[0][0], self.constants)
             save_dict["moment_err"] : float = abs(convert_amplitude_to_moment(np.sqrt(np.diag(res[1]))[0], self.constants))
@@ -150,6 +171,7 @@ class MeasurementDataPoint():
             #except RuntimeError:
             #    self.fitting_was_possible = False
             #try:
+            # the same fit with the center fixed to the value given by MultiVu
             res : list[np.ndarray] = fit_signal(pos, voltage, self.constants, save_dict["p0"][:3], True, fixed_ctr)
             save_dict["moment_fixed_ctr"] : float = convert_amplitude_to_moment(res[0][0], self.constants)
             save_dict["moment_fixed_ctr_err"] : float = abs(convert_amplitude_to_moment(np.sqrt(np.diag(res[1]))[0], self.constants))
@@ -166,6 +188,7 @@ class MeasurementDataPoint():
                 self.sample_result
             )
             if self.background_rdp is None:
+                # without a background the sample itself is the result
                 self.datapoint_result : dict = self.sample_result.copy()
         if self.background_rdp is not None:
             perform_fitting(
@@ -208,6 +231,7 @@ class MeasurementDataPoint():
             The converted moment.
 
         '''
+        # mass in mg and density in g/cm^3 give the volume in cm^3
         volume = float(mass) / (1000 * float(density))
         if free_center:
             return self.datapoint_result["moment"] / (volume * self.sample_rdp.field)

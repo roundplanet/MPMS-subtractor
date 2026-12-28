@@ -1,5 +1,8 @@
 # -*- coding: utf-8 -*-
 """
+Geometry and calibration constants of the MPMS3, only used by the constants dialog. The
+calculations read the files in the folder src/constants instead. Lengths are in mm.
+
 Created on Thu Aug 21 14:20:41 2025
 
 @author: kaisjuli

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+A single scan of the MPMS3.
+
 Created on Mon May 12 11:02:29 2025
 
 @author: kaisjuli
@@ -70,6 +72,17 @@ class MPMS3RawDataPoint(AbstractRawDataPoint):
     """
     
     def __init__(self, info_str : str, data_list : list[str]) -> None:
+        '''
+        Converts the text of a scan.
+
+        Parameters
+        ----------
+        info_str : str
+            The line with the secondary information about the scan.
+        data_list : list[str]
+            The columns time, position, raw voltage and processed voltage.
+
+        '''
         super().__init__("MPMS3")
         self.jump_corrected : bool = False
         self.scan_direction : str = "up"
@@ -167,6 +180,7 @@ class MPMS3RawDataPoint(AbstractRawDataPoint):
 
         '''
         self.data : np.ndarray = np.array(data_list, dtype=float)
+        # the sample moves alternately up and down; store all scans with increasing position
         if self.data[0, 1] - self.data[-1, 1] > 0:
             self.scan_direction : str = "down"
         self.data : np.ndarray = self.data[self.data[:, 1].argsort(), :]
@@ -181,19 +195,23 @@ class MPMS3RawDataPoint(AbstractRawDataPoint):
         None.
 
         '''
+        # remove points far outside of the range of the detection electronics
         self.data : np.ndarray = self.data[np.abs(self.data[:, 2]) < 500, :]
 
+        # a step more than ten times larger than the average step is regarded as a jump
         mean_diff : float = np.mean(np.abs(np.diff(self.data[:, 2])))
         jump_index : np.ndarray = np.argwhere(np.abs(np.diff(self.data[:, 2])) > 10 * mean_diff)
 
         for index in jump_index.flatten():
             self.jump_corrected : bool = True
+            # extrapolate the ten points before the jump and move everything after it
             if index > 9:
                 fit_data : np.ndarray = self.data[index-9:index+1, 1:3]
                 fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], 2)
                 y_goal : np.ndarray = fit_func(self.data[index+1, 1])
                 self.data[index+1:, 2] += y_goal - self.data[index+1, 2]
             else:
+                # too few points before the jump: extrapolate backwards and move the points before it
                 fit_data : np.ndarray = self.data[index+1:index+11, 1:3]
                 fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], 2)
                 y_goal : np.ndarray = fit_func(self.data[index, 1])

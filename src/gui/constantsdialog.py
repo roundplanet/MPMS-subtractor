@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """
+Dialog which shows the constants of the MPMS3.
+
 Created on Thu Aug 21 17:42:18 2025
 
 @author: kaisjuli
@@ -32,6 +34,9 @@ class ConstantsDialog(QDialog):
     '''
     
     def __init__(self) -> None:
+        '''
+        Loads the layout and fills in the constants.
+        '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/constants_dialog.ui", self)
         
