@@ -32,7 +32,11 @@ The separate environment is recommended, because recent Anaconda versions contai
 
 ## Usage
 
-Double click `start.bat`, or run
+Double click `install_shortcut.bat` once. It creates the shortcut *MPMS Subtractor* on the desktop and in the
+start menu, which starts the program like any other Windows application. To keep it in the taskbar, right
+click the symbol of the running program and select *Pin to taskbar*. Run the file again if the folder was moved.
+
+To see messages in a console, double click `start.bat` instead, or run
 
 ```powershell
 .\.venv\Scripts\python.exe gui_test.py

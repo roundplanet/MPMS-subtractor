@@ -43,6 +43,7 @@ class MainWindow(QMainWindow):
         '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/main_window.ui", self)
+        self.setWindowTitle("MPMS Subtractor")
         
         self.setCentralWidget(self.mdiArea)
         
