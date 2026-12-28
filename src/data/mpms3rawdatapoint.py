@@ -197,7 +197,7 @@ class MPMS3RawDataPoint(AbstractRawDataPoint):
                 fit_data : np.ndarray = self.data[index+1:index+11, 1:3]
                 fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], 2)
                 y_goal : np.ndarray = fit_func(self.data[index, 1])
-                self.data[:index, 2] += y_goal - self.data[index, 2]
+                self.data[:index+1, 2] += y_goal - self.data[index, 2]
                 
         
     @property

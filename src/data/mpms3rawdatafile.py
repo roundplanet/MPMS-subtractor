@@ -114,10 +114,11 @@ class MPMS3RawDataFile():
                 The specific information from the key.
 
             '''
-            result : str = [sub for sub in info_list if key in sub]
-            if len(result) == 0:
-                return None
-            return ",".join(result[0].split(",")[1:-1])
+            for sub in info_list:
+                parts : list[str] = sub.strip().split(",")
+                if parts[-1] == key:
+                    return ",".join(parts[1:-1])
+            return None
         
         self.appname : str = get_info_element(info_buffer, "APPNAME")
         self.coil_serial_number : str = get_info_element(info_buffer, "COIL_SERIAL_NUMBER")
@@ -178,7 +179,7 @@ class MPMS3RawDataFile():
     
         modified = False
         for i, line in enumerate(lines):
-            if search_text in line:
+            if line.startswith("INFO") and search_text in line:
                 lines[i] : str = replace_text
                 modified : bool = True
                 break

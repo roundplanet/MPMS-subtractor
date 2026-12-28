@@ -16,6 +16,32 @@ from .mpms3rawdatafile import MPMS3RawDataFile
 from .mpmsrawdatafile import MPMSRawDataFile    
 from .measurementdatapointcontainer import MeasurementDataPointContainer
 
+def squared_relative_distance(values : np.ndarray, goal : float) -> np.ndarray:
+    '''
+    Calculates the squared distance of all values to a goal, relative to the range of
+    the values. Non finite values (e.g. a susceptibility at zero field) are infinitely
+    far away, and a constant quantity is not scaled, so that no division by zero occurs.
+
+    Parameters
+    ----------
+    values : np.ndarray
+        The values to compare with the goal.
+    goal : float
+        The value which should be reached.
+
+    Returns
+    -------
+    np.ndarray
+        The squared relative distances.
+
+    '''
+    finite : np.ndarray = np.isfinite(values)
+    distances : np.ndarray = np.full(len(values), np.inf)
+    if finite.any():
+        value_range : float = np.ptp(values[finite])
+        distances[finite] = ((values[finite] - goal) / (value_range if value_range > 0 else 1.0))**2
+    return distances
+
 class Measurement():
     """
     A class to represent a measurement and provide methods to access the fitted data.
@@ -79,6 +105,7 @@ class Measurement():
         ) -> None:
         
         self.device : str = device
+        self.direct_mapping : bool = direct_mapping
         self.__set_sample_rdf__(sample_filename)
         self.__set_background_rdf__(background_filename)
         self.__set_constants__(constants_filename)
@@ -162,6 +189,7 @@ class Measurement():
         self.nr_not_matching_datapoints : int = 0
         if direct_mapping:
             if (self.sample_rdf is not None) and (self.background_rdf is not None):
+                self.nr_not_matching_datapoints += max(0, len(self.sample_rdf) - len(self.background_rdf))
                 for s, b in zip(self.sample_rdf, self.background_rdf):
                     try:
                         if abs(s.temperature - b.temperature) > 0.25 or abs(s.field - b.field) > 2:
@@ -170,9 +198,6 @@ class Measurement():
                         else:
                             self.datapoints.add(s, b, self.constants)
                     except ValueError as err:
-                        print(s.raw_voltage)
-                        print(b.raw_voltage)
-                        print(s.temperature)
                         raise err
             elif self.sample_rdf is not None:
                 for s in self.sample_rdf:
@@ -192,10 +217,10 @@ class Measurement():
                                 bg = b
                             else:
                                 diff_1 = abs(bg.temperature - s.temperature) / s.temperature
-                                diff_2 = abs(bg.field - s.field) / s.field if abs(s.field) > 1 else abs(bg.field - s.field)
+                                diff_2 = abs(bg.field - s.field) / abs(s.field) if abs(s.field) > 1 else abs(bg.field - s.field)
                                 sum_1 = diff_1 + diff_2
                                 diff_1 = abs(b.temperature - s.temperature) / s.temperature
-                                diff_2 = abs(b.field - s.field) / s.field if abs(s.field) > 1 else abs(b.field - s.field)
+                                diff_2 = abs(b.field - s.field) / abs(s.field) if abs(s.field) > 1 else abs(b.field - s.field)
                                 sum_2 = diff_1 + diff_2
                                 if sum_2 < sum_1:
                                     bg = b
@@ -642,9 +667,9 @@ class Measurement():
 
         '''
         temp = self.temperature
-        temp_diff = ((temp - goal_temp) / (np.max(temp) - np.min(temp)))**2
+        temp_diff = squared_relative_distance(temp, goal_temp)
         moment = self.moment
-        moment_diff = ((moment - goal_moment) / (np.max(moment) - np.min(moment)))**2
+        moment_diff = squared_relative_distance(moment, goal_moment)
         if return_index:
             return np.argmin(np.sqrt(temp_diff + moment_diff))
         else:
@@ -691,7 +716,7 @@ class Measurement():
             x_comp = self.temperature_subset(index_map)
         else:
             x_comp = self.field_subset(index_map)
-        x_diff = ((x_comp - goal_x) / (np.max(x_comp) - np.min(x_comp)))**2
+        x_diff = squared_relative_distance(x_comp, goal_x)
         
         if magnetisation_mode == "moment":
             if center_mode == "free":
@@ -735,7 +760,7 @@ class Measurement():
         if inverse:
             M_comp = 1 / M_comp
             
-        M_diff = ((M_comp - goal_moment) / (np.max(M_comp) - np.min(M_comp)))**2
+        M_diff = squared_relative_distance(M_comp, goal_moment)
         if return_index:
             return np.argmin(np.sqrt(x_diff + M_diff))
         else:

@@ -71,13 +71,13 @@ class MPMSRawDataPoint(AbstractRawDataPoint):
     """
     
     def __init__(self, info : dict[str, float], data : np.array) -> None:
-        super().__init__("MPMS3")
+        super().__init__("MPMS")
         self.jump_corrected : bool = False
         self.scan_direction : str = "up"
+        self.pos_shift : float = 0.0
         
         gain_mapping : list[float] = [1, 2, 5, 10]
         self.squid_range : float = 10**(info["RANGE"] - 1) / gain_mapping[info["GAIN"]]
-        print(info, self.squid_range)
         
         self.data : np.array = data
         self.__correct_jumps__()
@@ -138,23 +138,23 @@ class MPMSRawDataPoint(AbstractRawDataPoint):
         None.
 
         '''
-        self.data : np.ndarray = self.data[np.abs(self.data[:, 2]) < 500, :]
+        self.data : np.ndarray = self.data[np.abs(self.data[:, 5]) < 500, :]
 
-        mean_diff : float = np.mean(np.abs(np.diff(self.data[:, 2])))
-        jump_index : np.ndarray = np.argwhere(np.abs(np.diff(self.data[:, 2])) > 10 * mean_diff)
+        mean_diff : float = np.mean(np.abs(np.diff(self.data[:, 5])))
+        jump_index : np.ndarray = np.argwhere(np.abs(np.diff(self.data[:, 5])) > 10 * mean_diff)
 
         for index in jump_index.flatten():
             self.jump_corrected : bool = True
             if index > 9:
-                fit_data : np.ndarray = self.data[index-9:index+1, 1:3]
+                fit_data : np.ndarray = self.data[index-9:index+1, 4:6]
                 fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], 2)
-                y_goal : np.ndarray = fit_func(self.data[index+1, 1])
-                self.data[index+1:, 2] += y_goal - self.data[index+1, 2]
+                y_goal : np.ndarray = fit_func(self.data[index+1, 4])
+                self.data[index+1:, 5] += y_goal - self.data[index+1, 5]
             else:
-                fit_data : np.ndarray = self.data[index+1:index+11, 1:3]
+                fit_data : np.ndarray = self.data[index+1:index+11, 4:6]
                 fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], 2)
-                y_goal : np.ndarray = fit_func(self.data[index, 1])
-                self.data[:index, 2] += y_goal - self.data[index, 2]
+                y_goal : np.ndarray = fit_func(self.data[index, 4])
+                self.data[:index+1, 5] += y_goal - self.data[index, 5]
                 
         
     @property
