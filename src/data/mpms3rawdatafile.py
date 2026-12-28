@@ -90,7 +90,7 @@ class MPMS3RawDataFile():
                         data_info_buffer : str = line
                     elif line[0] == ",":
                         # only lines with exactly comment, time, position, raw voltage and processed voltage
-                        # are used, lines with more or less columns are ignored
+                        # are used; the lines with the fits of MultiVu have more columns and are ignored
                         if line.count(",") == 4:
                             res : list[str] = line[:-1].split(",")[1:]
                             if res[1] != '':

@@ -9,25 +9,20 @@ Created on Tue May 13 09:21:06 2025
 import os
 
 from PyQt5 import uic
-from PyQt5.QtWidgets import QMainWindow, QWidget, QScrollArea, QDockWidget, QVBoxLayout, QTextEdit, QFileDialog
+from PyQt5.QtWidgets import QMainWindow, QWidget, QScrollArea, QDockWidget, QVBoxLayout, QTextEdit
 from PyQt5 import QtCore
 
 import numpy as np
 
-from matplotlib.figure import Figure
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
 
-from .measurementdataplot import MeasurementDataplot
 from .openmeasurementdialog import OpenMeasurementDialog
 from .openmeasurementfromscandialog import ConvertMeasurementFromScanDialog
 from .convert_he3_raw_data_dialog import ConvertHe3RawDataDialog
 from .filecollapsiblewidget import FileCollapsibleWidget
 from .myqmdisubwindow import MyQMdiSubWindow
-from .openplotdialog import OpenPlotDialog
 from .multipleplotdialog import MultiplePlotDialog
 from .constantsdialog import ConstantsDialog
-from ..data import Measurement, MeasurementContainer
+from ..data import MeasurementContainer
 
 class MainWindow(QMainWindow):
     '''

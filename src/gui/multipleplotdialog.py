@@ -10,7 +10,7 @@ Created on Fri May 23 10:27:00 2025
 import os
 
 from PyQt5 import uic
-from PyQt5.QtWidgets import QDialog, QFileDialog, QDialogButtonBox
+from PyQt5.QtWidgets import QDialog
 from PyQt5 import QtCore
 
 from matplotlib.figure import Figure

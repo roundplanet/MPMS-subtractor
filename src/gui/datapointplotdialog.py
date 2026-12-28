@@ -10,7 +10,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from ..data import Measurement
-    from ..data import MeasurementDataPoint
     from .measurementdataplot import MeasurementDataplot
     
 import os
@@ -24,7 +23,6 @@ from PyQt5.QtGui import QCursor, QPixmap
 
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
 from .datapointinfowidget import DatapointInfoWidget

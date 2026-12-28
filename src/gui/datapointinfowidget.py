@@ -16,7 +16,6 @@ import os
 
 from PyQt5 import uic
 from PyQt5.QtWidgets import QWidget
-from PyQt5 import QtCore
 
 class DatapointInfoWidget(QWidget):
     '''

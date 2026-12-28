@@ -115,7 +115,6 @@ class ConvertHe3RawDataDialog(QDialog):
         
         with open(self.sample_raw_filename, 'r') as file:
             info_line = None
-            last_time = 0.0
             header_over = False
             for line in file:
                 if header_over:
