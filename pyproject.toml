@@ -1,0 +1,4 @@
+[tool.pytest.ini_options]
+# gui_test.py in the root folder starts the program, it is not a test
+testpaths = ["tests"]
+pythonpath = [".", "tests"]
