@@ -39,3 +39,6 @@ Thumbs.db
 test
 test_area/
 heidelberg/
+
+# Third-party literature (copyrighted, keep local only)
+literature/*.pdf
