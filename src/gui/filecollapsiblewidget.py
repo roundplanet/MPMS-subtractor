@@ -10,9 +10,9 @@ Created on Mon May 19 13:07:16 2025
 import os
 import numpy as np
 
-from PyQt5 import uic
-from PyQt5.QtWidgets import QWidget, QLabel, QMessageBox, QFileDialog, QInputDialog
-from PyQt5 import QtCore
+from PyQt6 import uic
+from PyQt6.QtWidgets import QWidget, QLabel, QMessageBox, QFileDialog, QInputDialog
+from PyQt6 import QtCore
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
 
@@ -115,11 +115,11 @@ class FileCollapsibleWidget(QWidget):
         if self.context_widget.isHidden():
             self.groupBox.show()
             self.context_widget.show()
-            self.measurement_tb.setArrowType(QtCore.Qt.UpArrow)
+            self.measurement_tb.setArrowType(QtCore.Qt.ArrowType.UpArrow)
         else:
             self.groupBox.hide()
             self.context_widget.hide()
-            self.measurement_tb.setArrowType(QtCore.Qt.DownArrow)
+            self.measurement_tb.setArrowType(QtCore.Qt.ArrowType.DownArrow)
             
     def __remove_from_list__(self, event):
         '''
@@ -128,8 +128,8 @@ class FileCollapsibleWidget(QWidget):
         msg = QMessageBox(self.window())
         msg.setWindowTitle("Remove " + self.measurement.sample_rdf.filename.split("/")[-1])
         msg.setText("Are you sure you want to remove the file from the file list and close all related windows?")
-        msg.setStandardButtons(QMessageBox.Ok | QMessageBox.Cancel)
-        if msg.exec() == 1024:
+        msg.setStandardButtons(QMessageBox.StandardButton.Ok | QMessageBox.StandardButton.Cancel)
+        if msg.exec() == QMessageBox.StandardButton.Ok.value:
             for plot_window in list(self.plot_windows):
                 plot_window.close()
             self.window().delete_measurement(self.measurement)
@@ -207,8 +207,8 @@ class FileCollapsibleWidget(QWidget):
         if len(existing) > 0:
             answer = QMessageBox.question(self, "Overwrite files",
                                           "The following files already exist and will be overwritten:\n{}\nContinue?".format("\n".join(existing)),
-                                          QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
-            return answer == QMessageBox.Yes
+                                          QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No, QMessageBox.StandardButton.No)
+            return answer == QMessageBox.StandardButton.Yes
         return True
             
     def __export_measurement__(self, event):

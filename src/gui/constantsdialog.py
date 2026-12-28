@@ -8,8 +8,8 @@ Created on Thu Aug 21 17:42:18 2025
 """
 import os
 
-from PyQt5 import uic
-from PyQt5.QtWidgets import QDialog
+from PyQt6 import uic
+from PyQt6.QtWidgets import QDialog
 
 from ..constants import COIL_RADIUS, COIL_DISTANCE, SYSTEM_CALIBRATION, DC_CALIBRATION_FACTOR
 

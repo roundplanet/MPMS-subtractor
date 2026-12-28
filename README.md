@@ -19,7 +19,8 @@ The software is designed to improve the accuracy and reliability of magnetic mom
 
 ## Installation
 
-Python 3.11 or newer is required. The program is developed and tested on Windows.
+Python 3.11 or newer is required, Python 3.15 is recommended. The program uses PyQt6 and is developed and
+tested on Windows.
 
 ```powershell
 git clone https://github.com/roundplanet/MPMS-subtractor
@@ -28,7 +29,10 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-The separate environment is recommended, because recent Anaconda versions contain PyQt6 instead of PyQt5.
+The separate environment is recommended, so that the packages do not interfere with those of other programs,
+e.g. Anaconda.
+
+After updating from a version with PyQt5, delete the folder `.venv` and repeat the last two commands.
 
 ## Usage
 

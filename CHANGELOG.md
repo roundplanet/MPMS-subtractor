@@ -27,6 +27,11 @@
 - Sample scans without a background partner were not counted with direct mapping.
 - The converters accept headers of any length.
 
+### Changed
+
+- The program uses PyQt6 instead of PyQt5 and is developed with Python 3.15. An existing environment has to
+  be created again, see `README.md`. The windows have the current Windows style and follow its dark mode.
+
 ### Added
 
 - Documentation of the complete code, tests, continuous integration, dependency lists and license.

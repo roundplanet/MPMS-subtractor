@@ -13,12 +13,12 @@ if TYPE_CHECKING:
     from ..data import MeasurementDataPoint
     from .measurementdataplot import MeasurementDataplot
     
-from PyQt5.QtWidgets import QDialog, QVBoxLayout, QMenu, QPushButton, QHBoxLayout
-from PyQt5.QtGui import QCursor
+from PyQt6.QtWidgets import QDialog, QVBoxLayout, QMenu, QPushButton, QHBoxLayout
+from PyQt6.QtGui import QCursor
 
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
 from ..calculation import gradiometer_function, subtract_background
 

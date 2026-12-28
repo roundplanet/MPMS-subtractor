@@ -8,8 +8,8 @@ Created on Thu May 15 15:57:22 2025
 """
 import os
 
-from PyQt5 import uic
-from PyQt5.QtWidgets import QDialog, QFileDialog, QDialogButtonBox, QMessageBox
+from PyQt6 import uic
+from PyQt6.QtWidgets import QDialog, QFileDialog, QDialogButtonBox, QMessageBox
 
 class OpenMeasurementDialog(QDialog):
     '''
@@ -41,8 +41,8 @@ class OpenMeasurementDialog(QDialog):
         '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/open_measurement_dialog.ui", self)
-        self.buttonBox.button(QDialogButtonBox.Cancel).setText("Cancel")
-        self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(False)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancel")
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
         self.direct_mapping_cb.setEnabled(False)
         self.custom_constants : bool = False
         self.set_default_constants(self.device_cb.currentText())
@@ -82,7 +82,7 @@ class OpenMeasurementDialog(QDialog):
         self.sample_le.setText(", ".join([f.split("/")[-1] for f in self.sample_filenames]))
         self.background_le.setEnabled(True)
         self.background_pb.setEnabled(True)
-        self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
         
     def browse_background_filename(self, event):
         '''
@@ -114,19 +114,19 @@ class OpenMeasurementDialog(QDialog):
                             
             except ValueError:
                 msg = QMessageBox()
-                msg.setIcon(QMessageBox.Critical)
+                msg.setIcon(QMessageBox.Icon.Critical)
                 msg.setWindowTitle("Error")
                 msg.setText("The selected constants file structure is not valid!")
-                msg.exec_()
+                msg.exec()
                 return
                         
             for key in expected_constants:
                 if key not in constants:
                     msg = QMessageBox()
-                    msg.setIcon(QMessageBox.Critical)
+                    msg.setIcon(QMessageBox.Icon.Critical)
                     msg.setWindowTitle("Error")
                     msg.setText("The selected constants file is not valid. {} is missing!".format(key))
-                    msg.exec_()
+                    msg.exec()
                     return
                     
         self.custom_constants : bool = True

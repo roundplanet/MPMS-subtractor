@@ -16,13 +16,13 @@ import os
 import numpy as np
 import pyperclip
     
-from PyQt5 import uic
-from PyQt5.QtWidgets import QDialog, QMenu
-from PyQt5.QtCore import Qt
-from PyQt5.QtGui import QCursor, QPixmap
+from PyQt6 import uic
+from PyQt6.QtWidgets import QDialog, QMenu
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QCursor, QPixmap
 
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
 from .datapointinfowidget import DatapointInfoWidget
@@ -196,7 +196,7 @@ class DatapointPlotDialog(QDialog):
 
         '''
         pixmap = QPixmap(filename)
-        scaled_pixmap = pixmap.scaled(label.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation)
+        scaled_pixmap = pixmap.scaled(label.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
         label.setPixmap(scaled_pixmap)
         
     def __plot_multiple_datapoints__(self, index1, index2, index3, index4):

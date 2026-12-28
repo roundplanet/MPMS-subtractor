@@ -10,8 +10,8 @@ Created on Fri May 23 10:36:50 2025
 import os
 import numpy as np
 
-from PyQt5 import uic
-from PyQt5.QtWidgets import QWidget
+from PyQt6 import uic
+from PyQt6.QtWidgets import QWidget
 
 class MultiplePlotScrollWidget(QWidget):
     '''

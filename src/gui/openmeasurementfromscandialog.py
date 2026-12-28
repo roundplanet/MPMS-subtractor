@@ -9,8 +9,8 @@ Created on Thu May 15 15:57:22 2025
 import os
 import numpy as np
 
-from PyQt5 import uic
-from PyQt5.QtWidgets import QDialog, QFileDialog, QDialogButtonBox
+from PyQt6 import uic
+from PyQt6.QtWidgets import QDialog, QFileDialog, QDialogButtonBox
 
 from .convert_he3_raw_data_dialog import count_header_lines
 
@@ -37,8 +37,8 @@ class ConvertMeasurementFromScanDialog(QDialog):
         '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/open_measurement_from_scan_dialog.ui", self)
-        self.buttonBox.button(QDialogButtonBox.Cancel).setText("Cancel")
-        self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(False)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancel")
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
         
         self.sample_filename : None | str = None
         self.logfile_filename : None | str = None
@@ -57,7 +57,7 @@ class ConvertMeasurementFromScanDialog(QDialog):
         self.sample_filename : str = filename
         self.sample_le.setText(self.sample_filename.split("/")[-1])
         if self.logfile_filename is not None and self.save_filename is not None:
-            self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
+            self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
         
     def browse_logfile_filename(self, event):
         '''
@@ -69,7 +69,7 @@ class ConvertMeasurementFromScanDialog(QDialog):
         self.logfile_filename : str = filename
         self.logfile_le.setText(self.logfile_filename.split("/")[-1])
         if self.sample_filename is not None and self.save_filename is not None:
-            self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
+            self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
             
     def browse_save_filename(self, event):
         '''
@@ -81,7 +81,7 @@ class ConvertMeasurementFromScanDialog(QDialog):
         self.save_filename : str = filename
         self.save_filename_le.setText(self.save_filename.split("/")[-1])
         if self.sample_filename is not None and self.logfile_filename is not None:
-            self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
+            self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
             
     def convert(self):
         '''

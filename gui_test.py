@@ -12,8 +12,8 @@ import os
 import sys
 import traceback
 
-from PyQt5.QtGui import QIcon
-from PyQt5.QtWidgets import QApplication, QMessageBox
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import QApplication, QMessageBox
 
 from src.gui.main_window import MainWindow
 
@@ -29,7 +29,7 @@ def show_error(error_type, error, trace) -> None:
     if sys.stderr is not None:
         sys.stderr.write(text)
     msg = QMessageBox()
-    msg.setIcon(QMessageBox.Critical)
+    msg.setIcon(QMessageBox.Icon.Critical)
     msg.setWindowTitle("MPMS Subtractor")
     msg.setText("An unexpected error occurred:\n{}: {}".format(error_type.__name__, error))
     msg.setDetailedText(text)

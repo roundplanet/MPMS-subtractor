@@ -168,7 +168,7 @@ def test_open_dialog(app, monkeypatch, mpms3_files):
 
 
 def test_converters_ignore_cancelled_dialogs(app, monkeypatch):
-    from PyQt5.QtWidgets import QDialogButtonBox
+    from PyQt6.QtWidgets import QDialogButtonBox
     from src.gui import convert_he3_raw_data_dialog as he3, openmeasurementfromscandialog as scan
     for module, cls, browse in ((he3, he3.ConvertHe3RawDataDialog, "browse_sample_raw_filename"),
                                 (scan, scan.ConvertMeasurementFromScanDialog, "browse_logfile_filename")):
@@ -176,7 +176,7 @@ def test_converters_ignore_cancelled_dialogs(app, monkeypatch):
         dialog.sample_filename = dialog.save_filename = "x"
         patch_file_dialog(monkeypatch, module, "getOpenFileName", "")
         getattr(dialog, browse)(None)
-        assert not dialog.buttonBox.button(QDialogButtonBox.Ok).isEnabled()
+        assert not dialog.buttonBox.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
 
 
 def test_scan_conversion(app, tmp_path):

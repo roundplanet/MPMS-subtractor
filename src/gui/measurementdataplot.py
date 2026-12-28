@@ -13,12 +13,12 @@ if TYPE_CHECKING:
     
 import numpy as np
     
-from PyQt5.QtWidgets import QWidget, QVBoxLayout, QMenu, QActionGroup
-from PyQt5.QtGui import QCursor
+from PyQt6.QtWidgets import QWidget, QVBoxLayout, QMenu
+from PyQt6.QtGui import QActionGroup, QCursor
 
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
-from matplotlib.backends.backend_qt5agg import NavigationToolbar2QT as NavigationToolbar
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
 from .datapointplotdialog import DatapointPlotDialog
 

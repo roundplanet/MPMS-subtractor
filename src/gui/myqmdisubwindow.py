@@ -6,7 +6,7 @@ Created on Tue May 20 08:31:41 2025
 
 @author: kaisjuli
 """
-from PyQt5.QtWidgets import QMdiSubWindow
+from PyQt6.QtWidgets import QMdiSubWindow
 
 from .measurementdataplot import MeasurementDataplot
 

@@ -10,8 +10,8 @@ Created on Fri Oct 31 13:39:13 2025
 import os
 import numpy as np
 
-from PyQt5 import uic
-from PyQt5.QtWidgets import QDialog, QFileDialog, QDialogButtonBox
+from PyQt6 import uic
+from PyQt6.QtWidgets import QDialog, QFileDialog, QDialogButtonBox
 
 def count_header_lines(filename : str) -> int:
     '''
@@ -56,8 +56,8 @@ class ConvertHe3RawDataDialog(QDialog):
         '''
         super().__init__()
         uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/convert_he3_raw_data_dialog.ui", self)
-        self.buttonBox.button(QDialogButtonBox.Cancel).setText("Cancel")
-        self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(False)
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancel")
+        self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(False)
         
         self.sample_filename : None | str = None
         self.sample_raw_filename : None | str = None
@@ -76,7 +76,7 @@ class ConvertHe3RawDataDialog(QDialog):
         self.sample_filename : str = filename
         self.sample_le.setText(self.sample_filename.split("/")[-1])
         if self.sample_raw_filename is not None and self.save_filename is not None:
-            self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
+            self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
         
     def browse_sample_raw_filename(self, event):
         '''
@@ -88,7 +88,7 @@ class ConvertHe3RawDataDialog(QDialog):
         self.sample_raw_filename : str = filename
         self.sample_raw_le.setText(self.sample_raw_filename.split("/")[-1])
         if self.sample_filename is not None and self.save_filename is not None:
-            self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
+            self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
             
     def browse_save_filename(self, event):
         '''
@@ -100,7 +100,7 @@ class ConvertHe3RawDataDialog(QDialog):
         self.save_filename : str = filename
         self.save_filename_le.setText(self.save_filename.split("/")[-1])
         if self.sample_filename is not None and self.sample_raw_filename is not None:
-            self.buttonBox.button(QDialogButtonBox.Ok).setEnabled(True)
+            self.buttonBox.button(QDialogButtonBox.StandardButton.Ok).setEnabled(True)
             
     def convert(self):
         '''

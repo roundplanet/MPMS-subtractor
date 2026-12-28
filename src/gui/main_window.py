@@ -8,9 +8,9 @@ Created on Tue May 13 09:21:06 2025
 """
 import os
 
-from PyQt5 import uic
-from PyQt5.QtWidgets import QMainWindow, QWidget, QScrollArea, QDockWidget, QVBoxLayout, QTextEdit
-from PyQt5 import QtCore
+from PyQt6 import uic
+from PyQt6.QtWidgets import QMainWindow, QWidget, QScrollArea, QDockWidget, QVBoxLayout, QTextEdit
+from PyQt6 import QtCore
 
 import numpy as np
 
@@ -58,10 +58,10 @@ class MainWindow(QMainWindow):
         self._console_pane = QDockWidget("Console", self)
         self._console_pane.setWidget(self._console)
         self._console_pane.resize(QtCore.QSize(450, 300))
-        self._console_pane.setFeatures(QDockWidget.DockWidgetMovable)
+        self._console_pane.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable)
         
         file_list_layout = QVBoxLayout()
-        file_list_layout.setAlignment(QtCore.Qt.AlignTop)
+        file_list_layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
         
         self._file_list = QWidget()
         self._file_list.setLayout(file_list_layout)
@@ -69,17 +69,17 @@ class MainWindow(QMainWindow):
         scroll_area = QScrollArea()
         scroll_area.setWidgetResizable(True)
         scroll_area.setWidget(self._file_list)
-        scroll_area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarAlwaysOff)
+        scroll_area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll_area.resize(QtCore.QSize(450, 500))
         
         # creating dockable pane for files
         self._files_pane = QDockWidget("Files", self)
         self._files_pane.setWidget(scroll_area)
         self._files_pane.resize(QtCore.QSize(450, 600))
-        self._files_pane.setFeatures(QDockWidget.DockWidgetMovable)
+        self._files_pane.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable)
         
-        self.addDockWidget(QtCore.Qt.LeftDockWidgetArea, self._files_pane)
-        self.addDockWidget(QtCore.Qt.LeftDockWidgetArea, self._console_pane)        
+        self.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self._files_pane)
+        self.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self._console_pane)        
 
         self.starting_dir : str = "C:"
         self.actionOpen.triggered.connect(self.open_measurement)
@@ -266,7 +266,7 @@ class MainWindow(QMainWindow):
         
 if __name__ == "__main__":
     import sys
-    from PyQt5.QtWidgets import QApplication
+    from PyQt6.QtWidgets import QApplication
     
     app = QApplication(sys.argv)
     Window = MainWindow()

@@ -87,7 +87,7 @@ def mpms3_files(tmp_path):
 
 @pytest.fixture(scope="session")
 def app():
-    from PyQt5.QtWidgets import QApplication
+    from PyQt6.QtWidgets import QApplication
     return QApplication.instance() or QApplication([])
 
 

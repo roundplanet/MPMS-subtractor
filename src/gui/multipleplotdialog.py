@@ -9,12 +9,12 @@ Created on Fri May 23 10:27:00 2025
 
 import os
 
-from PyQt5 import uic
-from PyQt5.QtWidgets import QDialog
-from PyQt5 import QtCore
+from PyQt6 import uic
+from PyQt6.QtWidgets import QDialog
+from PyQt6 import QtCore
 
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 from .multipleplotscrollwidget import MultiplePlotScrollWidget
 
@@ -50,7 +50,7 @@ class MultiplePlotDialog(QDialog):
         self.ax = self.figure.add_subplot(111)
         self.verticalLayout.addWidget(self.figure_canvas)
         
-        self.scroll_layout.setAlignment(QtCore.Qt.AlignTop)
+        self.scroll_layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
         self.add_pb.clicked.connect(self.__add_new_scroll_widget__)
         self.update_pb.clicked.connect(self.__update_plot__)
         self.add_pb.setEnabled(len(measurements) > 0)

@@ -8,11 +8,11 @@ Created on Tue May 20 10:54:06 2025
 """
 import os
 
-from PyQt5 import uic
-from PyQt5.QtWidgets import QDialog, QRadioButton, QButtonGroup
+from PyQt6 import uic
+from PyQt6.QtWidgets import QDialog, QRadioButton, QButtonGroup
 
 from matplotlib.figure import Figure
-from matplotlib.backends.backend_qt5agg import FigureCanvasQTAgg as FigureCanvas
+from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 class OpenPlotDialog(QDialog):
     '''
