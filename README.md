@@ -1,3 +1,5 @@
+# MPMS Subtractor
+
 ## Overview
 
 **MPMS Subtractor** is a software tool for performing background subtraction on DC scans acquired using Quantum Design MPMS3 or MPMS5 systems.
@@ -15,7 +17,74 @@ This approach determines the resulting magnetic moment directly from the backgro
 
 The software is designed to improve the accuracy and reliability of magnetic moment measurements, particularly when background contributions from sample holders, pressure cells, or other measurement devices are significant.
 
-### Contact
+## Installation
+
+Python 3.11 or newer is required. The program is developed and tested on Windows.
+
+```powershell
+git clone https://github.com/roundplanet/MPMS-subtractor
+cd MPMS-subtractor
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+The separate environment is recommended, because recent Anaconda versions contain PyQt6 instead of PyQt5.
+
+## Usage
+
+```powershell
+.\.venv\Scripts\python.exe gui_test.py
+```
+
+1. Open one or several sample files and, optionally, a background file. Select the device; the matching
+   constants file is chosen automatically.
+2. Choose how sample and background scans are matched:
+   - **direct mapping:** by their order, for two identical sequences
+   - **indirect mapping:** by the closest temperature and field and the same scan direction
+   - In both cases, scans which differ by more than 0.25 K or 2 Oe are left out. Their number is shown as
+     *nonmatching datapoints* in the file list.
+3. Right click on the plot to change the shown quantity, double click on a datapoint to inspect its scans.
+4. Expand the entry in the file list to change the background, to set density and molar mass, or to export.
+
+### Supported files
+
+| Device | Files |
+| --- | --- |
+| MPMS3 | `.rw.dat` |
+| MPMS5 (device "MPMS") | `.dc.raw`, with the `.dc.diag` file in the same folder |
+
+The export always writes two files: `<name>.dat` with the moments and `<name>.rw.dat` with all scans and fits.
+
+### Good to know
+
+- Density and molar mass are written into the header of the **loaded raw file**. Work on a copy if the
+  original has to stay untouched.
+- Steps in the voltage which are ten times larger than the average step are corrected automatically. The
+  number of corrected scans is shown as *jump corrections*.
+- The constants in `src/constants` belong to specific devices. Check them before evaluating data of
+  another MPMS.
+
+## Method
+
+The scan is described by the response of a second order gradiometer to a point-like dipole,
+
+```math
+V(z) = S + m z + A \left[ \frac{2R^2}{(R^2+(z-C)^2)^{3/2}} - \frac{R^2}{(R^2+(z-C+\Lambda)^2)^{3/2}} - \frac{R^2}{(R^2+(z-C-\Lambda)^2)^{3/2}} \right]
+```
+
+with the coil radius $R$, the coil distance $\Lambda$, the amplitude $A$, the center $C$, the offset $S$ and the
+slope $m$. The moment is proportional to $A$. It is determined with a free and with a fixed center.
+
+## Development
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the tests and the structure of the code, and
+[CHANGELOG.md](CHANGELOG.md) for changes which can affect results.
+
+## License
+
+[GPL-3.0](LICENSE)
+
+## Contact
 
 For further information, questions, or support, please contact:
 

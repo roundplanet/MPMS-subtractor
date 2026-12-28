@@ -1,0 +1,34 @@
+# Contributing
+
+Bug reports and pull requests are welcome.
+
+## Setup
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+```
+
+## Before opening a pull request
+
+```powershell
+.\.venv\Scripts\python.exe -m ruff check .
+.\.venv\Scripts\python.exe -m pytest
+```
+
+The tests run without a display and create their own synthetic data, see `tests/conftest.py`.
+Please do not commit measurement files or copyrighted manuals.
+
+## Structure
+
+| Path | Content |
+| --- | --- |
+| `gui_test.py` | Starts the program |
+| `src/calculation` | Background subtraction, dipole fit, conversion to a moment |
+| `src/data` | File readers and data model |
+| `src/gui` | Windows and dialogs, with the Qt Designer layouts in `ui_files` |
+| `src/constants` | Coil geometry and calibration factors of the devices |
+| `tests` | Automatic tests |
+
+Changes which affect calculated moments need a test and an entry in `CHANGELOG.md`, so that
+earlier evaluations stay traceable.

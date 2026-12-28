@@ -1,0 +1,36 @@
+# Changelog
+
+## Unreleased
+
+### Changes which can affect results
+
+- **MPMS5:** the jump correction now acts on the voltage. Before, it was applied to the temperature.
+- **Jumps within the first ten points of a scan:** the last point before the jump is now shifted as well.
+- **Indirect mapping at negative fields:** the closest background scan is used. Before, the one with the
+  largest field deviation within the tolerance of 2 Oe was preferred.
+- **Exported `.rw.dat` files:** `amp fixed` and `amp free` were swapped. The moments in the `.dat` file
+  were not affected.
+- **Datapoint dialog:** the errors are standard deviations. Before, variances were shown, and the errors
+  of the x- and y-offset were swapped.
+- **MPMS5 constants** are selected together with the device. Before, the MPMS3 constants stayed selected.
+
+### Fixed
+
+- The export could overwrite the loaded raw data without asking.
+- The sample information of MPMS5 files was always empty.
+- MPMS5 files with a single scan could not be opened.
+- Crashes when changing the background, copying fits with a fixed center, showing details of MPMS5
+  datapoints, selecting a quantity without the needed sample properties, or cancelling a file dialog.
+- Molar magnetisation asked for the density instead of the molar mass.
+- Double click selected the wrong datapoint if the temperature or the field was constant.
+- Legend entries toggled the wrong measurement if some labels were empty.
+- Sample scans without a background partner were not counted with direct mapping.
+- The converters accept headers of any length.
+
+### Added
+
+- Documentation of the complete code, tests, continuous integration, dependency lists and license.
+
+### Removed
+
+- Bytecode files and the third-party PDFs in `literature`.

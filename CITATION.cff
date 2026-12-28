@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+message: "If you use this software in a publication, please cite it."
+title: MPMS Subtractor
+type: software
+authors:
+  - given-names: Julian
+    family-names: Kaiser
+repository-code: "https://github.com/roundplanet/MPMS-subtractor"
+license: GPL-3.0-only
