@@ -17,15 +17,15 @@ import numpy as np
 import pyperclip
     
 from PyQt6 import uic
-from PyQt6.QtWidgets import QDialog, QMenu
-from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QCursor, QPixmap
+from PyQt6.QtWidgets import QDialog, QLabel, QMenu
+from PyQt6.QtGui import QCursor
 
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
 from .datapointinfowidget import DatapointInfoWidget
+from .theme import legend_symbol, theme
 
 class DatapointPlotDialog(QDialog):
     '''
@@ -56,6 +56,7 @@ class DatapointPlotDialog(QDialog):
         file_prefix = os.path.dirname(os.path.abspath(__file__)) + "/ui_files/"
         uic.loadUi(file_prefix + "/datapoint_plot_dialog.ui", self)
 
+        self.setWindowTitle(measurement.name)
         self.parent = parent
         self.measurement = measurement
         self.index_map = index_map
@@ -117,12 +118,7 @@ class DatapointPlotDialog(QDialog):
         
         
         
-        self.__fill_legend_labels__(self.sample_img_lb, file_prefix + "green_diamond")
-        self.__fill_legend_labels__(self.sample_fit_img_lb, file_prefix + "green_line")
-        self.__fill_legend_labels__(self.background_img_lb, file_prefix + "red_diamond")
-        self.__fill_legend_labels__(self.background_fit_img_lb, file_prefix + "red_line")
-        self.__fill_legend_labels__(self.sample_wo_background_img_lb, file_prefix + "blue_diamond")
-        self.__fill_legend_labels__(self.sample_wo_background_fit_img_lb, file_prefix + "blue_line")
+        self.__fill_legend_labels__()
         if self.measurement.background_rdf is None:
             for cb in [self.background_cb, self.background_fit_cb,
                        self.sample_wo_background_cb, self.sample_wo_background_fit_cb]:
@@ -135,6 +131,10 @@ class DatapointPlotDialog(QDialog):
         
         for sb in self.nr_spinboxes.values():
             sb.setRange(0, len(self.index_map)-1)
+            sb.setMinimumWidth(60)
+        for label in self.findChildren(QLabel):
+            if label.text().endswith(":"):
+                label.setMinimumWidth(label.sizeHint().width() + 4)
         
         self.__init_popup_menu__()
         self.axes = {}
@@ -183,22 +183,25 @@ class DatapointPlotDialog(QDialog):
         self.nr_bl_tb.clicked.connect(lambda event: self.__show_more_info__(event, "bl"))
         self.nr_br_tb.clicked.connect(lambda event: self.__show_more_info__(event, "br"))
         
-    def __fill_legend_labels__(self, label, filename):
+    def __fill_legend_labels__(self):
         '''
-        Shows a symbol of the legend in a label.
-
-        Parameters
-        ----------
-        label : QLabel
-            The label to fill.
-        filename : str
-            The filename of the image.
-
+        Draws the symbols of the legend in the colours of the current theme.
         '''
-        pixmap = QPixmap(filename)
-        scaled_pixmap = pixmap.scaled(label.size(), Qt.AspectRatioMode.KeepAspectRatio, Qt.TransformationMode.SmoothTransformation)
-        label.setPixmap(scaled_pixmap)
-        
+        for i, name in enumerate(["sample", "background", "sample_wo_background"]):
+            getattr(self, name + "_img_lb").setPixmap(legend_symbol(theme()["scans"][i], False))
+            getattr(self, name + "_fit_img_lb").setPixmap(legend_symbol(theme()["fits"][i], True))
+
+    def update_theme(self):
+        '''
+        Creates the axes again in the colours of the current theme. The datapoints are drawn
+        by the parent plot afterwards.
+        '''
+        self.__fill_legend_labels__()
+        for place, figure_canvas in self.figure_canvas.items():
+            figure_canvas.figure.clear()
+            figure_canvas.figure.set_facecolor(theme()["plot"])
+            self.axes[place] = figure_canvas.figure.add_subplot(111)
+
     def __plot_multiple_datapoints__(self, index1, index2, index3, index4):
         '''
         Draws four datapoints in the order top left, top right, bottom left, bottom right.
@@ -240,7 +243,7 @@ class DatapointPlotDialog(QDialog):
         if self.sample_cb.isChecked():
             self.axes[direction].scatter(datapoint.sample_rdp.raw_position,
                                          datapoint.sample_rdp.raw_voltage,
-                                         marker="D", c="limegreen", s=10)
+                                         marker="D", color=theme()["scans"][0], s=10)
         if self.sample_fit_cb.isChecked():
             if self.parent.center_mode == "free":
                 self.axes[direction].plot(datapoint.sample_rdp.raw_position,
@@ -250,7 +253,7 @@ class DatapointPlotDialog(QDialog):
                                                   datapoint.sample_rdp.raw_position,
                                                   *datapoint.sample_result["fit_coeff"]
                                                   ),
-                                          color="darkgreen")
+                                          color=theme()["fits"][0])
             else:
                 self.axes[direction].plot(datapoint.sample_rdp.raw_position,
                                           gradiometer_function_fixed_center(
@@ -259,12 +262,12 @@ class DatapointPlotDialog(QDialog):
                                               self.measurement.constants["COIL_DISTANCE"])(
                                                   datapoint.sample_rdp.raw_position,                                                      
                                                   *datapoint.sample_result["fit_fixed_ctr_coeff"]),
-                                          color="darkgreen")
+                                          color=theme()["fits"][0])
         if datapoint.background_rdp is not None:
             if self.background_cb.isChecked():
                 self.axes[direction].scatter(datapoint.background_rdp.raw_position,
                                              datapoint.background_rdp.raw_voltage,
-                                             marker="D", c="lightsalmon", s=10)
+                                             marker="D", color=theme()["scans"][1], s=10)
             if self.background_fit_cb.isChecked():
                 if self.parent.center_mode == "free":
                     self.axes[direction].plot(datapoint.background_rdp.raw_position,
@@ -274,7 +277,7 @@ class DatapointPlotDialog(QDialog):
                                                       datapoint.background_rdp.raw_position,
                                                       *datapoint.background_result["fit_coeff"]
                                                       ),
-                                              color="crimson")
+                                              color=theme()["fits"][1])
                 else:
                     self.axes[direction].plot(datapoint.background_rdp.raw_position,
                                               gradiometer_function_fixed_center(
@@ -283,12 +286,12 @@ class DatapointPlotDialog(QDialog):
                                                   self.measurement.constants["COIL_DISTANCE"])(
                                                       datapoint.background_rdp.raw_position,                                                      
                                                       *datapoint.background_result["fit_fixed_ctr_coeff"]),
-                                              color="crimson")
+                                              color=theme()["fits"][1])
                 
             if self.sample_wo_background_cb.isChecked():
                 self.axes[direction].scatter(*subtract_background(datapoint.sample_rdp,
                                                                   datapoint.background_rdp),
-                                             marker="D", c="lightsteelblue", s=10)
+                                             marker="D", color=theme()["scans"][2], s=10)
             if self.sample_wo_background_fit_cb.isChecked():
                 if self.parent.center_mode == "free":
                     self.axes[direction].plot(datapoint.sample_rdp.raw_position,
@@ -298,7 +301,7 @@ class DatapointPlotDialog(QDialog):
                                                       datapoint.sample_rdp.raw_position,
                                                       *datapoint.datapoint_result["fit_coeff"]
                                                       ),
-                                              color="navy")
+                                              color=theme()["fits"][2])
                 else:
                     self.axes[direction].plot(datapoint.sample_rdp.raw_position,
                                               gradiometer_function_fixed_center(
@@ -307,8 +310,8 @@ class DatapointPlotDialog(QDialog):
                                                   self.measurement.constants["COIL_DISTANCE"])(
                                                   datapoint.sample_rdp.raw_position,                                                      
                                                   *datapoint.datapoint_result["fit_fixed_ctr_coeff"]),
-                                              color="navy")
-        self.figure_canvas[direction].draw()
+                                              color=theme()["fits"][2])
+        self.figure_canvas[direction].draw_idle()
         
         self.draw_datapoint_on_parent(datapoint, direction, index)
         
@@ -386,7 +389,7 @@ class DatapointPlotDialog(QDialog):
          if self.annotate_items[direction] is not None and delete_old_point:
              self.annotate_items[direction].remove()
          self.annotate_items[direction] = self.parent.ax.annotate(str(index), (x, y))
-         self.parent.figure_canvas.draw()
+         self.parent.figure_canvas.draw_idle()
         
     def __print_datapoint_info__(self, datapoint, index, direction):
         '''
@@ -704,5 +707,5 @@ class DatapointPlotDialog(QDialog):
         for annotate_item in self.annotate_items.values():
             annotate_item.remove()
         self.parent.dialogs.remove(self)
-        self.parent.figure_canvas.draw()
+        self.parent.figure_canvas.draw_idle()
         

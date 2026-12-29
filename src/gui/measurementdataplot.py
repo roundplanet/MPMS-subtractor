@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     
 import numpy as np
     
+from PyQt6.QtCore import QTimer, pyqtSignal
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QMenu
 from PyQt6.QtGui import QActionGroup, QCursor
 
@@ -21,6 +22,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
 from .datapointplotdialog import DatapointPlotDialog
+from .theme import theme, update_toolbar_icons
 
 def is_missing(value : str | float | None) -> bool:
     '''
@@ -45,8 +47,8 @@ def is_missing(value : str | float | None) -> bool:
 class MeasurementDataplot(QWidget):
     '''
     Plots one or several measurements. A right click opens the menu to change the shown
-    quantity, a double click on a datapoint shows its scans and a click on a legend entry
-    hides the measurement.
+    quantity, a click selects a datapoint, a double click shows its scans and a click on a
+    legend entry hides the measurement.
 
     Attributes
     ----------
@@ -61,11 +63,20 @@ class MeasurementDataplot(QWidget):
         magnetisation", or the susceptibilities "volume", "mass" and "molar".
     center_mode : str
         If the fits with a "free" or a "fixed" center are shown.
+    color_indices : list[int] | None
+        The positions of the colours of the measurements in the theme, None for one colour
+        after the other.
+    datapoint_clicked : pyqtSignal
+        The user selected a datapoint, given by its measurement and its number.
+    settings_changed : pyqtSignal
+        Another quantity, axis or fit center is shown.
 
     '''
+    datapoint_clicked = pyqtSignal(object, int)
+    settings_changed = pyqtSignal()
     
     def __init__(self, measurements : list[Measurement], index_maps : list[np.ndarray | None],
-                 labels : list[str] = None):
+                 labels : list[str] = None, color_indices : list[int] | None = None):
         '''
         Creates the plot and draws all measurements.
         '''
@@ -88,8 +99,12 @@ class MeasurementDataplot(QWidget):
         self.measurements = measurements
         self.index_maps = index_maps
         self.labels = labels
-        for measurement, index_map, label in zip(measurements, index_maps, labels):
-            self.plot_measurement_data(measurement, index_map, label)
+        self.color_indices = color_indices if color_indices is not None else list(range(len(measurements)))
+        self.marked = (None, 0)
+        self.marker = None
+        self.clicked_candidates = []
+        for measurement, index_map, label, color_index in zip(measurements, index_maps, labels, self.color_indices):
+            self.plot_measurement_data(measurement, index_map, label, color_index)
         if any(labels):
             self.__init_legend__()
         
@@ -130,7 +145,7 @@ class MeasurementDataplot(QWidget):
             self.map_legend_to_scatter[handler] = scatter
         
         
-    def plot_measurement_data(self, measurement, index_map, label=None):
+    def plot_measurement_data(self, measurement, index_map, label=None, color_index=0):
         '''
         Draws a measurement in the currently selected quantity.
 
@@ -142,6 +157,8 @@ class MeasurementDataplot(QWidget):
             The indices of the datapoints, None for all.
         label : str | None
             The legend entry.
+        color_index : int
+            The position of the colour in the theme.
 
         '''
         index_map : np.ndarray = index_map if index_map is not None else np.arange(len(measurement))
@@ -194,19 +211,19 @@ class MeasurementDataplot(QWidget):
         artist = self.ax.scatter(x,
                                  1/y if self.inverse else y,
                                  label = label,
+                                 color = theme()["curves"][color_index % len(theme()["curves"])],
                                  picker = True)
         # needed to identify the datapoint after a click
         artist.measurement = measurement
         artist.in_legend = False
         artist.index_map = index_map
-        self.figure_canvas.draw()
+        self.figure_canvas.draw_idle()
     
     def __replot__(self):
         '''
         Clears the axes and draws everything again after a setting was changed.
         '''
         self.ax.cla()
-        self.ax.yaxis.set_major_formatter('{x:.2e}')
         if self.log_x:
             self.ax.set_xscale('log')
         else:
@@ -215,6 +232,8 @@ class MeasurementDataplot(QWidget):
             self.ax.set_yscale('log')
         else:
             self.ax.set_yscale('linear')
+            # has to follow set_yscale, which resets the format of the numbers
+            self.ax.yaxis.set_major_formatter('{x:.2e}')
             
         if self.temperature_dependent:
             self.ax.set_xlabel("Temperature [K]")
@@ -222,46 +241,49 @@ class MeasurementDataplot(QWidget):
             self.ax.set_xlabel("Field [Oe]")
         if self.magnetisation_mode == "moment":
             if self.inverse:
-                self.ax.set_ylabel("inverse magnetisation [1/emu]")
+                self.ax.set_ylabel("Inverse magnetisation [1/emu]")
             else:
-                self.ax.set_ylabel("magnetisation [emu]")
+                self.ax.set_ylabel("Magnetisation [emu]")
         elif self.magnetisation_mode == "moment mu bohr":
             if self.inverse:
-                self.ax.set_ylabel(r"inverse magnetisation [f.u./$\mu_B$]")
+                self.ax.set_ylabel(r"Inverse magnetisation [f.u./$\mu_B$]")
             else:
-                self.ax.set_ylabel(r"magnetisation [$\mu_B$/f.u.]")
+                self.ax.set_ylabel(r"Magnetisation [$\mu_B$/f.u.]")
         elif self.magnetisation_mode == "mass magnetisation":
             if self.inverse:
-                self.ax.set_ylabel("inverse magnetisation [g/emu]")
+                self.ax.set_ylabel("Inverse magnetisation [g/emu]")
             else:
-                self.ax.set_ylabel("magnetisation [emu/g]")
+                self.ax.set_ylabel("Magnetisation [emu/g]")
         elif self.magnetisation_mode == "molar magnetisation":
             if self.inverse:
-                self.ax.set_ylabel("inverse magnetisation [mol/emu]")
+                self.ax.set_ylabel("Inverse magnetisation [mol/emu]")
             else:
-                self.ax.set_ylabel("magnetisation [emu/mol]")
+                self.ax.set_ylabel("Magnetisation [emu/mol]")
         elif self.magnetisation_mode == "volume":
             if self.inverse:
-                self.ax.set_ylabel("inverse susceptibility [cm^3/emu]")
+                self.ax.set_ylabel("Inverse susceptibility [cm^3/emu]")
             else:
-                self.ax.set_ylabel("susceptibility [emu/cm^3]")
+                self.ax.set_ylabel("Susceptibility [emu/cm^3]")
         elif self.magnetisation_mode == "mass":
             if self.inverse:
-                self.ax.set_ylabel("inverse mass susceptibility [g/emu]")
+                self.ax.set_ylabel("Inverse mass susceptibility [g/emu]")
             else:
-                self.ax.set_ylabel("mass susceptibility [emu/g]")
+                self.ax.set_ylabel("Mass susceptibility [emu/g]")
         elif self.magnetisation_mode == "molar":
             if self.inverse:
-                self.ax.set_ylabel("inverse molar susceptibility [mol/emu]")
+                self.ax.set_ylabel("Inverse molar susceptibility [mol/emu]")
             else:
-                self.ax.set_ylabel("molar susceptibility [emu/mol]")
+                self.ax.set_ylabel("Molar susceptibility [emu/mol]")
         
-        for measurement, index_map, label in zip(self.measurements, self.index_maps, self.labels):
-            self.plot_measurement_data(measurement, index_map, label)
+        for measurement, index_map, label, color_index in zip(self.measurements, self.index_maps, self.labels, self.color_indices):
+            self.plot_measurement_data(measurement, index_map, label, color_index)
+        # the old marker was deleted together with the axes
+        self.marker = None
+        self.mark_datapoint(*self.marked)
         
         if any(self.labels):
             self.__init_legend__()
-            self.figure_canvas.draw()
+            self.figure_canvas.draw_idle()
             
         for dialog in self.dialogs:
             for direction in ["tl", "tr", "bl", "br"]:
@@ -273,10 +295,77 @@ class MeasurementDataplot(QWidget):
                 dialog.__plot_datapoint__(dialog.indexes[direction],
                                           direction)
         
+        self.settings_changed.emit()
+
+    def update_theme(self):
+        '''
+        Draws the plot and its datapoint dialogs again in the colours of the current theme.
+        '''
+        # keeps the visible region if the user has zoomed in
+        zoomed = not (self.ax.get_autoscalex_on() and self.ax.get_autoscaley_on())
+        limits = self.ax.get_xlim(), self.ax.get_ylim()
+        update_toolbar_icons(self.toolbar)
+        self.figure.clear()
+        self.figure.set_facecolor(theme()["plot"])
+        self.ax = self.figure.add_subplot(111)
+        for dialog in self.dialogs:
+            dialog.update_theme()
+        self.__replot__()
+        if zoomed:
+            self.ax.set_xlim(limits[0])
+            self.ax.set_ylim(limits[1])
+
+    def mark_datapoint(self, measurement, index):
+        '''
+        Draws a ring around the selected datapoint, if it is shown in this plot.
+
+        Parameters
+        ----------
+        measurement : Measurement | None
+            The measurement of the datapoint, None removes the ring.
+        index : int
+            The number of the datapoint.
+
+        '''
+        self.marked = (measurement, index)
+        if self.marker is not None:
+            self.marker.remove()
+            self.marker = None
+        for scatter in self.ax.collections:
+            if measurement is not None and getattr(scatter, "measurement", None) is measurement:
+                position = np.flatnonzero(scatter.index_map == index)
+                if len(position) > 0:
+                    x, y = scatter.get_offsets()[position[0]]
+                    self.marker = self.ax.scatter([x], [y], s=150, facecolors="none", edgecolors=theme()["text"],
+                                                  linewidths=2, zorder=5)
+                    break
+        self.figure_canvas.draw_idle()
+
+    def open_datapoints(self, measurement, index):
+        '''
+        Opens the dialog with four datapoints, starting at the given one.
+
+        Parameters
+        ----------
+        measurement : Measurement
+            The measurement of the datapoint, which has to be shown in this plot.
+        index : int
+            The number of the datapoint.
+
+        '''
+        for scatter in self.ax.collections:
+            if getattr(scatter, "measurement", None) is measurement:
+                position = np.flatnonzero(scatter.index_map == index)
+                if len(position) > 0:
+                    dialog = DatapointPlotDialog(self, measurement, scatter.index_map, int(position[0]))
+                    self.dialogs.append(dialog)
+                    dialog.show()
+                    return
+
     def actionClick(self, event):
         '''
-        Hides or shows a measurement by its legend entry, or opens the datapoint dialog
-        after a double click on a datapoint.
+        Hides or shows a measurement by its legend entry, selects the datapoint below the
+        mouse, or opens the datapoint dialog after a double click.
 
         Parameters
         ----------
@@ -290,20 +379,28 @@ class MeasurementDataplot(QWidget):
             vis = not scatter.get_visible()
             scatter.set_visible(vis)
             handler.set_alpha(1.0 if vis else 0.2)
-            self.figure_canvas.draw()
-        elif event.mouseevent.dblclick:
-            artist = event.artist
-            index = artist.measurement.get_closest_datapoint_subset(event.mouseevent.xdata,
-                                                                    event.mouseevent.ydata,
-                                                                    artist.index_map,
-                                                                    self.temperature_dependent,
-                                                                    self.magnetisation_mode,
-                                                                    self.center_mode,
-                                                                    self.inverse,
-                                                                    return_index=True)
-            dialog = DatapointPlotDialog(self, artist.measurement, artist.index_map, index)
-            self.dialogs.append(dialog)
-            dialog.show()
+            self.figure_canvas.draw_idle()
+        elif event.mouseevent.button == 1:
+            # several datapoints can be below the mouse, the closest one is meant
+            pixels = self.ax.transData.transform(event.artist.get_offsets()[event.ind])
+            distance = np.hypot(pixels[:, 0] - event.mouseevent.x, pixels[:, 1] - event.mouseevent.y)
+            closest = np.argmin(distance)
+            self.clicked_candidates.append((distance[closest], len(self.clicked_candidates), event.artist.measurement,
+                                            int(event.artist.index_map[event.ind[closest]])))
+            # overlapping measurements send one event each, so the choice has to wait for all
+            if len(self.clicked_candidates) == 1:
+                QTimer.singleShot(0, lambda double_click=event.mouseevent.dblclick: self.__choose_candidate__(double_click))
+
+    def __choose_candidate__(self, double_click):
+        '''
+        Selects or opens the closest datapoint after a click.
+        '''
+        _, _, measurement, index = min(self.clicked_candidates)
+        self.clicked_candidates = []
+        if double_click:
+            self.open_datapoints(measurement, index)
+        else:
+            self.datapoint_clicked.emit(measurement, index)
         
     def __init_popup_menu__(self):
         '''
@@ -542,7 +639,7 @@ class MeasurementDataplot(QWidget):
             self.ax.set_xscale('log')
         else:
             self.ax.set_xscale('linear')
-        self.figure_canvas.draw()
+        self.figure_canvas.draw_idle()
         
     def plot_log_y(self, event):
         '''
@@ -554,7 +651,8 @@ class MeasurementDataplot(QWidget):
             self.ax.set_yscale('log')
         else:
             self.ax.set_yscale('linear')
-        self.figure_canvas.draw()
+            self.ax.yaxis.set_major_formatter('{x:.2e}')
+        self.figure_canvas.draw_idle()
     
     def actionClick2(self, event):
         '''

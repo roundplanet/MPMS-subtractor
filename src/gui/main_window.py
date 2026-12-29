@@ -6,11 +6,10 @@ Created on Tue May 13 09:21:06 2025
 
 @author: kaisjuli
 """
-import os
-
-from PyQt6 import uic
-from PyQt6.QtWidgets import QMainWindow, QWidget, QScrollArea, QDockWidget, QVBoxLayout, QTextEdit
-from PyQt6 import QtCore
+from PyQt6.QtCore import QDateTime, QSize, Qt, QTimer
+from PyQt6.QtGui import QColor, QKeySequence
+from PyQt6.QtWidgets import (QApplication, QDockWidget, QFrame, QHBoxLayout, QMainWindow, QMdiArea, QMenu, QScrollArea, QSizePolicy,
+                             QTabWidget, QTextEdit, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 import numpy as np
 
@@ -22,16 +21,36 @@ from .filecollapsiblewidget import FileCollapsibleWidget
 from .myqmdisubwindow import MyQMdiSubWindow
 from .multipleplotdialog import MultiplePlotDialog
 from .constantsdialog import ConstantsDialog
+from .datapointtable import DatapointTable
+from .scanspanel import ScansPanel
+from .settings import get_setting, set_setting
+from .settingsdialog import SettingsDialog
+from .theme import apply_theme, glyph, panel_icon, text_label, theme
 from ..data import MeasurementContainer
+
+# side, description and shortcut of the panels which can be hidden
+PANELS : dict[str, tuple[str, str, str]] = {
+    "measurements": ("left", "measurements", "Ctrl+1"),
+    "table": ("bottom", "table of datapoints", "Ctrl+2"),
+    "scans": ("right", "scans of the datapoint", "Ctrl+3"),
+}
 
 class MainWindow(QMainWindow):
     '''
-    The main window with the file list, the log console and the area for the plot windows.
+    The main window with the toolbar and the plots as tabs. The measurements (left), the scans
+    of the selected datapoint (right) and the table of datapoints (bottom) are panels, which
+    can be hidden.
 
     Attributes
     ----------
     measurements : MeasurementContainer
         All opened measurements.
+    current_measurement : Measurement | None
+        The measurement shown in the table and in the scans.
+    selected_datapoints : dict[int, int]
+        The number of the selected datapoint of each measurement, by the id of the measurement.
+    panels : dict[str, QDockWidget]
+        The panels with the names of PANELS.
     starting_dir : str
         The folder in which the next open dialog starts.
 
@@ -39,63 +58,248 @@ class MainWindow(QMainWindow):
     
     def __init__(self) -> None:
         '''
-        Loads the layout, adds the side panes and connects the menu.
+        Applies the stored settings and creates the toolbar, the plot area and the panels.
         '''
         super().__init__()
-        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/main_window.ui", self)
         self.setWindowTitle("MPMS Subtractor")
+        self.resize(1400, 860)
+        apply_theme(QApplication.instance(), get_setting("appearance/theme"))
         
+        self.starting_dir : str = "C:"
+        self.measurements : MeasurementContainer = MeasurementContainer()
+        self.current_measurement = None
+        self.selected_datapoints = {}
+        self.table_measurement = None
+        
+        self.mdiArea = QMdiArea()
+        self.mdiArea.setViewMode(QMdiArea.ViewMode.TabbedView)
+        self.mdiArea.setDocumentMode(True)
+        self.mdiArea.setTabsClosable(True)
+        self.mdiArea.setTabsMovable(True)
+        self.mdiArea.setFrameShape(QFrame.Shape.NoFrame)
         self.setCentralWidget(self.mdiArea)
         
-        # setting up console
-        self._console = QTextEdit()
-        self._console.setReadOnly(True)
-        
-        date = QtCore.QDateTime.currentDateTime()
-        self._console.append("<b>Starting log console, {0}</b><br />".format(date.toString()))
-        
-        # creating dockable pane for console
-        self._console_pane = QDockWidget("Console", self)
-        self._console_pane.setWidget(self._console)
-        self._console_pane.resize(QtCore.QSize(450, 300))
-        self._console_pane.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable)
-        
-        file_list_layout = QVBoxLayout()
-        file_list_layout.setAlignment(QtCore.Qt.AlignmentFlag.AlignTop)
-        
-        self._file_list = QWidget()
-        self._file_list.setLayout(file_list_layout)
-        
-        scroll_area = QScrollArea()
-        scroll_area.setWidgetResizable(True)
-        scroll_area.setWidget(self._file_list)
-        scroll_area.setHorizontalScrollBarPolicy(QtCore.Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        scroll_area.resize(QtCore.QSize(450, 500))
-        
-        # creating dockable pane for files
-        self._files_pane = QDockWidget("Files", self)
-        self._files_pane.setWidget(scroll_area)
-        self._files_pane.resize(QtCore.QSize(450, 600))
-        self._files_pane.setFeatures(QDockWidget.DockWidgetFeature.DockWidgetMovable)
-        
-        self.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self._files_pane)
-        self.addDockWidget(QtCore.Qt.DockWidgetArea.LeftDockWidgetArea, self._console_pane)        
-
-        self.starting_dir : str = "C:"
-        self.actionOpen.triggered.connect(self.open_measurement)
-        self.action_convert_scans.triggered.connect(self.convert_measurement_from_scan)
-        self.action_He3_rw_dat_rw_dat.triggered.connect(self.convert_he3_raw_data)
-        #self.actionNew.triggered.connect(self.plot_measurement)
-        self.actionMultiple.triggered.connect(self.plot_multiple_measurement)
-        self.actionclose_all.triggered.connect(self.close_all_mdi_subwindows)
-        self.actionminimize_all.triggered.connect(self.minimize_all_mdi_subwindows)
-        self.actioncascade.triggered.connect(self.cascade_all_mdi_subwindows)
-        self.actiontile.triggered.connect(self.tile_all_mdi_subwindows)
-        self.measurements : MeasurementContainer = MeasurementContainer()
-        self.menuConstants.aboutToShow.connect(self.show_constants)
+        self.__create_panels__()
+        self.__create_toolbar__()
+        self.__update_icons__()
+        self.mdiArea.subWindowActivated.connect(self.__plot_activated__)
+        self.statusBar().showMessage("Open a measurement to start")
         
         self.showMaximized()
         
+    # ---- layout ----
+        
+    def __create_panels__(self):
+        '''
+        Creates the three panels with the stored sizes.
+        '''
+        # setting up console
+        self._console = QTextEdit()
+        self._console.setReadOnly(True)
+        date = QDateTime.currentDateTime()
+        self._console.append("<b>Starting log console, {0}</b><br />".format(date.toString()))
+        self._console.textChanged.connect(self.__show_last_message__)
+        
+        file_list_layout = QVBoxLayout()
+        file_list_layout.setAlignment(Qt.AlignmentFlag.AlignTop)
+        file_list_layout.setSpacing(9)
+        self._file_list = QWidget()
+        self._file_list.setLayout(file_list_layout)
+        scroll_area = QScrollArea()
+        scroll_area.setWidgetResizable(True)
+        scroll_area.setWidget(self._file_list)
+        scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        
+        self.scans_panel = ScansPanel()
+        self.scans_panel.step_clicked.connect(self.step_datapoint)
+        self.scans_panel.compare_clicked.connect(self.open_datapoints)
+        
+        self.datapoint_table = DatapointTable()
+        self.datapoint_table.datapoint_clicked.connect(lambda index: self.select_datapoint(self.current_measurement, index))
+        self.table_tabs = QTabWidget()
+        self.table_tabs.setDocumentMode(True)
+        self.table_tabs.addTab(self.datapoint_table, "Datapoints")
+        self.table_tabs.addTab(self._console, "Log")
+        
+        self.panels = {}
+        self.panel_titles = {}
+        self.panel_sizes = {name: get_setting("panels/{}_size".format(name)) for name in PANELS}
+        for name, title, widget, area in (("measurements", "Measurements", scroll_area, Qt.DockWidgetArea.LeftDockWidgetArea),
+                                          ("scans", "Datapoint", self.scans_panel, Qt.DockWidgetArea.RightDockWidgetArea),
+                                          ("table", "", self.table_tabs, Qt.DockWidgetArea.BottomDockWidgetArea)):
+            title_bar = QWidget()
+            # the tabs of the table are already a title
+            if title != "":
+                self.panel_titles[name] = text_label(title, "panel_title")
+                title_layout = QHBoxLayout(title_bar)
+                title_layout.setContentsMargins(10, 9, 8, 9)
+                title_layout.addWidget(self.panel_titles[name])
+            panel = QDockWidget(self)
+            panel.setTitleBarWidget(title_bar)
+            panel.setFeatures(QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
+            panel.setWidget(widget)
+            self.addDockWidget(area, panel)
+            self.panels[name] = panel
+        self.setCorner(Qt.Corner.BottomLeftCorner, Qt.DockWidgetArea.LeftDockWidgetArea)
+        self.setCorner(Qt.Corner.BottomRightCorner, Qt.DockWidgetArea.RightDockWidgetArea)
+        for name, panel in self.panels.items():
+            panel.setVisible(get_setting("panels/{}_visible".format(name)))
+        
+    def __create_toolbar__(self):
+        '''
+        Creates the toolbar. The buttons to hide the panels are at the side of their panel.
+        '''
+        self.toolbar = QToolBar("Functions")
+        self.toolbar.setObjectName("main")
+        self.toolbar.setMovable(False)
+        self.toolbar.setIconSize(QSize(22, 22))
+        self.toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
+        self.toolbar.setContextMenuPolicy(Qt.ContextMenuPolicy.PreventContextMenu)
+        self.addToolBar(self.toolbar)
+        self.setContextMenuPolicy(Qt.ContextMenuPolicy.NoContextMenu)
+        self.panel_buttons = {}
+        self.toolbar_actions = {}
+        
+        self.__add_panel_button__("measurements")
+        self.toolbar.addSeparator()
+        self.__add_action__("Open", 0xE8E5, self.open_measurement, "Open sample and background files", "Ctrl+O")
+        self.__add_action__("Compare", 0xE9D2, self.plot_multiple_measurement, "Show several measurements in one plot")
+        self.toolbar.addSeparator()
+        self.__add_action__("Recover scans", 0xE777, self.convert_measurement_from_scan, "Recover datapoints: .scans.rw.dat to .rw.dat")
+        self.__add_action__("Convert He3", 0xE9CA, self.convert_he3_raw_data, "Insert He3 temperatures into a .rw.dat file")
+        self.toolbar.addSeparator()
+        self.__add_action__("Export", 0xEDE1, self.export_current_measurement, "Export the current measurement")
+        
+        menu = QMenu(self)
+        menu.addAction("Tabs").triggered.connect(self.show_plots_as_tabs)
+        menu.addAction("Side by side").triggered.connect(self.tile_all_mdi_subwindows)
+        menu.addSeparator()
+        menu.addAction("Close all").triggered.connect(self.close_all_mdi_subwindows)
+        self.__add_action__("Plots", 0xE737, None, "Arrange or close the plots")
+        plots_button = self.toolbar.widgetForAction(self.toolbar_actions["Plots"][0])
+        plots_button.setMenu(menu)
+        plots_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        
+        spacer = QWidget()
+        spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        spacer.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.toolbar.addWidget(spacer)
+        self.__add_action__("Constants", 0xE8EF, self.show_constants, "Show the constants of the MPMS3")
+        self.__add_action__("Settings", 0xE713, self.show_settings, "Change the appearance", "Ctrl+,")
+        self.toolbar.addSeparator()
+        self.__add_panel_button__("table")
+        self.__add_panel_button__("scans")
+        self.toolbar_actions["Export"][0].setEnabled(False)
+        
+    def __add_action__(self, text, symbol, function, tooltip, shortcut=None):
+        '''
+        Adds a function to the toolbar.
+        '''
+        action = self.toolbar.addAction(text)
+        action.setToolTip(tooltip if shortcut is None else "{} ({})".format(tooltip, shortcut))
+        if function is not None:
+            action.triggered.connect(lambda checked: function())
+        if shortcut is not None:
+            action.setShortcut(QKeySequence(shortcut))
+        self.toolbar_actions[text] = (action, symbol)
+        
+    def __add_panel_button__(self, name):
+        '''
+        Adds the button to hide or show a panel.
+        '''
+        action = self.toolbar.addAction("")
+        action.setShortcut(QKeySequence(PANELS[name][2]))
+        action.triggered.connect(lambda checked: self.set_panel_visible(name, self.panels[name].isHidden()))
+        button = self.toolbar.widgetForAction(action)
+        button.setObjectName("panel")
+        button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonIconOnly)
+        self.panel_buttons[name] = action
+        
+    def __update_icons__(self):
+        '''
+        Draws all symbols and the empty plot area in the colours of the current theme.
+        '''
+        self.mdiArea.setBackground(QColor(theme()["window"]))
+        for action, symbol in self.toolbar_actions.values():
+            action.setIcon(glyph(symbol))
+        for name, action in self.panel_buttons.items():
+            side, description, shortcut = PANELS[name]
+            visible = not self.panels[name].isHidden()
+            action.setIcon(panel_icon(side, visible))
+            action.setToolTip("{} the {} ({})".format("Hide" if visible else "Show", description, shortcut))
+        
+    def __panel_size__(self, name):
+        '''
+        The width of a panel at the side or the height of the panel at the bottom.
+        '''
+        return self.panels[name].height() if PANELS[name][0] == "bottom" else self.panels[name].width()
+        
+    def __restore_panel_sizes__(self):
+        '''
+        Gives all visible panels their last size.
+        '''
+        for name, panel in self.panels.items():
+            if not panel.isHidden():
+                orientation = Qt.Orientation.Vertical if PANELS[name][0] == "bottom" else Qt.Orientation.Horizontal
+                self.resizeDocks([panel], [self.panel_sizes[name]], orientation)
+        
+    def set_panel_visible(self, name, visible):
+        '''
+        Shows or hides a panel. This is kept after a restart.
+
+        Parameters
+        ----------
+        name : str
+            The name of the panel in PANELS.
+        visible : bool
+            If the panel is shown.
+
+        '''
+        for other, panel in self.panels.items():
+            if panel.isVisible():
+                self.panel_sizes[other] = self.__panel_size__(other)
+        self.panels[name].setVisible(visible)
+        set_setting("panels/{}_visible".format(name), visible)
+        self.__restore_panel_sizes__()
+        self.__update_icons__()
+        self.update_panels()
+        
+    def showEvent(self, event):
+        '''
+        Sets the sizes of the panels, which is not possible before the window is shown.
+        '''
+        super().showEvent(event)
+        if not event.spontaneous():
+            QTimer.singleShot(0, self.__restore_panel_sizes__)
+        
+    def set_theme(self, name):
+        '''
+        Changes to the "light" or the "dark" theme, also in all open plots. This is kept
+        after a restart.
+
+        Parameters
+        ----------
+        name : str
+            The name of the theme.
+
+        '''
+        set_setting("appearance/theme", name)
+        apply_theme(QApplication.instance(), name)
+        self.__update_icons__()
+        for collapsible in self.__collapsibles__():
+            collapsible.update_theme()
+        for sub in self.mdiArea.subWindowList():
+            sub.update_theme()
+            sub.measurement_dataplot.update_theme()
+        self.update_panels()
+        
+    def show_settings(self):
+        '''
+        Opens the settings.
+        '''
+        SettingsDialog(self).exec()
+        
+    # ---- measurements ----
         
     def open_measurement(self):
         '''
@@ -149,12 +353,200 @@ class MainWindow(QMainWindow):
         '''
         measurement = self.measurements.add(sample_filename, background_filename, constants_filename, device, direct_mapping)
         
-        collapsible = FileCollapsibleWidget(measurement)
+        # the first colour which is not used by another measurement
+        used = [collapsible.color_index for collapsible in self.__collapsibles__()]
+        color_index = min(set(range(len(used) + 1)) - set(used))
+        collapsible = FileCollapsibleWidget(measurement, color_index)
+        collapsible.clicked.connect(lambda: self.show_measurement(measurement))
+        collapsible.changed.connect(self.__measurement_changed__)
         self._file_list.layout().addWidget(collapsible)
         
-        sub = MyQMdiSubWindow([measurement], [collapsible], [None])
+        self.current_measurement = measurement
+        self.__add_plot__([measurement], [collapsible], [None])
+        self.update_panels()
+        self._console.append("> Loaded {}: {} datapoints, {} without a matching background scan".format(
+            measurement.name, len(measurement), measurement.nr_not_matching_datapoints))
+        
+    def __add_plot__(self, measurements, collapsibles, index_maps, labels=None):
+        '''
+        Opens a plot window.
+
+        Parameters
+        ----------
+        measurements : list[Measurement]
+            The measurements to plot.
+        collapsibles : list[FileCollapsibleWidget]
+            The entries of the measurements.
+        index_maps : list[np.ndarray | None]
+            The indices of the plotted datapoints, None for all.
+        labels : list[str] | None
+            The legend entries.
+
+        '''
+        sub = MyQMdiSubWindow(measurements, collapsibles, index_maps, labels)
+        sub.setWindowIcon(QApplication.windowIcon())
+        sub.measurement_dataplot.datapoint_clicked.connect(self.select_datapoint)
+        sub.measurement_dataplot.settings_changed.connect(self.update_panels)
+        for collapsible in collapsibles:
+            if sub not in collapsible.plot_windows:
+                collapsible.plot_windows.append(sub)
         self.mdiArea.addSubWindow(sub).show()
-        collapsible.plot_windows.append(sub)
+        
+    def __collapsibles__(self):
+        '''
+        The entries of all measurements.
+        '''
+        layout = self._file_list.layout()
+        return [layout.itemAt(index).widget() for index in range(layout.count())]
+        
+    def __plots__(self):
+        '''
+        All open plots.
+        '''
+        return [sub.measurement_dataplot for sub in self.mdiArea.subWindowList()]
+        
+    def current_plot(self):
+        '''
+        The plot in front, None if all are closed.
+        '''
+        sub = self.mdiArea.currentSubWindow()
+        return None if sub is None else sub.measurement_dataplot
+        
+    def show_measurement(self, measurement):
+        '''
+        Brings the plot of a measurement to the front, or opens it again if it was closed.
+
+        Parameters
+        ----------
+        measurement : Measurement
+            The measurement to show.
+
+        '''
+        self.current_measurement = measurement
+        for sub in self.mdiArea.subWindowList():
+            if len(sub.measurement_dataplot.measurements) == 1 and sub.measurement_dataplot.measurements[0] is measurement:
+                self.mdiArea.setActiveSubWindow(sub)
+                break
+        else:
+            collapsible = [c for c in self.__collapsibles__() if c.measurement is measurement]
+            self.__add_plot__([measurement], collapsible, [None])
+        self.update_panels()
+        
+    def export_current_measurement(self):
+        '''
+        Exports the highlighted measurement.
+        '''
+        for collapsible in self.__collapsibles__():
+            if collapsible.measurement is self.current_measurement:
+                collapsible.export_pb.click()
+                
+    def __measurement_changed__(self):
+        '''
+        Updates the table and the scans after a new background was selected.
+        '''
+        self.table_measurement = None
+        self.update_panels()
+        
+    # ---- datapoints ----
+        
+    def selected_datapoint(self):
+        '''
+        The number of the selected datapoint of the current measurement.
+        '''
+        # the number of datapoints can be smaller after a change of the background
+        return min(self.selected_datapoints.get(id(self.current_measurement), 0), len(self.current_measurement) - 1)
+        
+    def select_datapoint(self, measurement, index):
+        '''
+        Shows a datapoint in the plots, the table and the scans.
+
+        Parameters
+        ----------
+        measurement : Measurement
+            The measurement of the datapoint.
+        index : int
+            The number of the datapoint.
+
+        '''
+        self.current_measurement = measurement
+        self.selected_datapoints[id(measurement)] = index
+        self.update_panels()
+        datapoint = measurement[index]
+        self.statusBar().showMessage("{}   datapoint #{}   {:.2f} K   {:.1f} Oe   {:.3e} emu".format(
+            measurement.name, index, datapoint.sample_rdp.temperature, datapoint.sample_rdp.field,
+            datapoint.datapoint_result["moment"]))
+        
+    def step_datapoint(self, difference):
+        '''
+        Selects a neighbouring datapoint and continues at the other end of the measurement.
+
+        Parameters
+        ----------
+        difference : int
+            1 for the next and -1 for the previous datapoint.
+
+        '''
+        self.select_datapoint(self.current_measurement,
+                              (self.selected_datapoint() + difference) % len(self.current_measurement))
+        
+    def open_datapoints(self):
+        '''
+        Opens the dialog with four datapoints, starting at the selected one.
+        '''
+        plot = self.current_plot()
+        index = self.selected_datapoint()
+        # the plot in front may show another measurement or only a part of the datapoints
+        if plot is None or plot.marked[0] is not self.current_measurement or plot.marker is None:
+            self.show_measurement(self.current_measurement)
+            plot = self.current_plot()
+        plot.open_datapoints(self.current_measurement, index)
+        
+    def __plot_activated__(self, sub):
+        '''
+        Shows the measurement of the plot which came to the front.
+        '''
+        if sub is None:
+            return
+        measurements = sub.measurement_dataplot.measurements
+        if not any(measurement is self.current_measurement for measurement in measurements):
+            self.current_measurement = measurements[0]
+        self.update_panels()
+        
+    def update_panels(self):
+        '''
+        Shows the current measurement and its selected datapoint in the plots and in all
+        visible panels.
+        '''
+        measurement = self.current_measurement
+        for collapsible in self.__collapsibles__():
+            collapsible.set_selected(collapsible.measurement is measurement)
+        self.toolbar_actions["Export"][0].setEnabled(measurement is not None)
+        # without any matching background scan there are no datapoints
+        if measurement is not None and len(measurement) == 0:
+            measurement = None
+        index = 0 if measurement is None else self.selected_datapoint()
+        for plot in self.__plots__():
+            if plot.marked[0] is not measurement or plot.marked[1] != index:
+                plot.mark_datapoint(measurement, index)
+        if not self.panels["scans"].isHidden():
+            plot = self.current_plot()
+            self.panel_titles["scans"].setText("Datapoint" if measurement is None else "Datapoint #{}".format(index))
+            self.scans_panel.show_datapoint(measurement, index, "free" if plot is None else plot.center_mode)
+        if not self.panels["table"].isHidden():
+            if self.table_measurement is not measurement or measurement is None:
+                self.datapoint_table.show_measurement(measurement)
+                self.table_measurement = measurement
+                self.table_tabs.setTabText(0, "Datapoints" if measurement is None else "Datapoints of " + measurement.name)
+            if measurement is not None:
+                self.datapoint_table.select_datapoint(index)
+        
+    def __show_last_message__(self):
+        '''
+        Shows new messages also in the status bar, because the log can be hidden.
+        '''
+        self.statusBar().showMessage(self._console.toPlainText().strip().split("\n")[-1].lstrip("> "))
+        
+    # ---- dialogs ----
         
     def delete_measurement(self, measurement):         
         '''
@@ -171,7 +563,17 @@ class MainWindow(QMainWindow):
             if measurement == self._file_list.layout().itemAt(index).widget().measurement:
                 item = self._file_list.layout().takeAt(index)
                 item.widget().close()
-                return
+                item.widget().deleteLater()
+                break
+        self.selected_datapoints.pop(id(measurement), None)
+        if measurement is self.current_measurement:
+            plot = self.current_plot()
+            remaining = [collapsible.measurement for collapsible in self.__collapsibles__()]
+            if plot is not None:
+                self.current_measurement = plot.measurements[0]
+            else:
+                self.current_measurement = remaining[0] if len(remaining) > 0 else None
+        self.update_panels()
                
     """
     deprecated
@@ -216,15 +618,17 @@ class MainWindow(QMainWindow):
                 widget_measurements.append(measurement)
                 widget_collapsibles.append(collapsible)
                 widget_index_maps.append(index_map)
-            sub = MyQMdiSubWindow(widget_measurements, widget_collapsibles, widget_index_maps, widget_labels)
-            self.mdiArea.addSubWindow(sub).show()
-            for collapsible in widget_collapsibles:
-                collapsible.plot_windows.append(sub)
+            self.__add_plot__(widget_measurements, widget_collapsibles, widget_index_maps, widget_labels)
                 
     def closeEvent(self, event):
         '''
-        Closes all datapoint dialogs, which are independent windows, with the main window.
+        Stores the sizes of the panels and closes all datapoint dialogs, which are independent
+        windows, with the main window.
         '''
+        for name, panel in self.panels.items():
+            if panel.isVisible():
+                self.panel_sizes[name] = self.__panel_size__(name)
+            set_setting("panels/{}_size".format(name), self.panel_sizes[name])
         for subwindow in self.mdiArea.subWindowList():
             for dialog in reversed(subwindow.measurement_dataplot.dialogs):
                 dialog.close()
@@ -236,26 +640,20 @@ class MainWindow(QMainWindow):
         Closes all plot windows.
         '''
         self.mdiArea.closeAllSubWindows()
-        for widget in self.mdiArea.subWindowList():
-            self.mdiArea.removeSubWindow(widget)
         
-    def minimize_all_mdi_subwindows(self):
+    def show_plots_as_tabs(self):
         '''
-        Minimizes all plot windows.
+        Shows one plot at a time.
         '''
-        for window in self.mdiArea.subWindowList():
-            window.showMinimized()
-        
-    def cascade_all_mdi_subwindows(self):
-        '''
-        Arranges all plot windows behind each other.
-        '''
-        self.mdiArea.cascadeSubWindows()
+        self.mdiArea.setViewMode(QMdiArea.ViewMode.TabbedView)
         
     def tile_all_mdi_subwindows(self):
         '''
         Arranges all plot windows next to each other.
         '''
+        self.mdiArea.setViewMode(QMdiArea.ViewMode.SubWindowView)
+        for sub in self.mdiArea.subWindowList():
+            sub.showNormal()
         self.mdiArea.tileSubWindows()
         
     def show_constants(self):

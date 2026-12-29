@@ -10,27 +10,36 @@ Created on Mon May 19 13:07:16 2025
 import os
 import numpy as np
 
-from PyQt6 import uic
-from PyQt6.QtWidgets import QWidget, QLabel, QMessageBox, QFileDialog, QInputDialog
+from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QMenu, QHBoxLayout, QVBoxLayout, QGridLayout,
+                             QSizePolicy, QMessageBox, QFileDialog, QInputDialog)
 from PyQt6 import QtCore
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
+from .theme import text_label, theme
 
-class FileCollapsibleWidget(QWidget):
+class FileCollapsibleWidget(QFrame):
     '''
-    Entry of the file list, which can be expanded to show the sample information and the
-    actions for the measurement.
+    Entry of the measurements panel. The entry of the current measurement shows the buttons
+    for the measurement and can be expanded to show the sample information.
 
     Attributes
     ----------
     measurement : Measurement
         The measurement belonging to the entry.
+    color_index : int
+        The position of the colour of the measurement in the theme.
     plot_windows : list[MyQMdiSubWindow]
         All open plot windows which show the measurement.
+    clicked : pyqtSignal
+        The user selected the entry.
+    changed : pyqtSignal
+        The background or a sample property was changed.
 
     '''
+    clicked = QtCore.pyqtSignal()
+    changed = QtCore.pyqtSignal()
     
-    def __init__(self, measurement) -> None:
+    def __init__(self, measurement, color_index=0) -> None:
         '''
         Creates a collapsed entry.
 
@@ -38,27 +47,101 @@ class FileCollapsibleWidget(QWidget):
         ----------
         measurement : Measurement
             The measurement belonging to the entry.
+        color_index : int
+            The position of the colour of the measurement in the theme.
 
         '''
         super().__init__()
-        uic.loadUi(os.path.dirname(os.path.abspath(__file__)) + "/ui_files/file_collapsible_widget.ui", self)
-        
+        self.setObjectName("card")
+        self.setCursor(QtCore.Qt.CursorShape.PointingHandCursor)
         self.measurement = measurement
-        self.measurement_tb.setText(measurement.sample_rdf.filename.split("/")[-1])
-        
-        self.groupBox.hide()
-        self.context_widget.hide()
-        self.__fill_context_widget__()
-        self.measurement_tb.clicked.connect(self.__hide_show_context__)
-        
+        self.color_index = color_index
         self.plot_windows = []
-        self.remove_pb.clicked.connect(self.__remove_from_list__)
-        self.change_bg_pb.clicked.connect(self.__change_bg__)
-        self.set_density_pb.clicked.connect(self.__set_density__)
-        self.set_molar_mass_pb.clicked.connect(self.__set_molar_mass__)
-        self.export_pb.clicked.connect(self.__export_measurement__)
         
-        self.context_widget.layout().itemAt(4).widget().setParent(None)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(12, 10, 12, 10)
+        layout.setSpacing(4)
+        title = QHBoxLayout()
+        self.color_lb = QLabel("\u25cf")
+        title.addWidget(self.color_lb)
+        self.name_lb = text_label(measurement.name, bold=True)
+        # long names must not make the panel wider, the complete name is shown by the mouse
+        self.name_lb.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.name_lb.setToolTip(measurement.sample_rdf.filename)
+        title.addWidget(self.name_lb, 1)
+        layout.addLayout(title)
+        self.range_lb = text_label("", "muted")
+        self.range_lb.setWordWrap(True)
+        layout.addWidget(self.range_lb)
+        self.corrections_lb = text_label("", "muted")
+        self.corrections_lb.setWordWrap(True)
+        layout.addWidget(self.corrections_lb)
+        
+        self.button_widget = QWidget()
+        buttons = QHBoxLayout(self.button_widget)
+        buttons.setContentsMargins(0, 6, 0, 0)
+        self.change_bg_pb = QPushButton("Background\u2026")
+        self.change_bg_pb.clicked.connect(self.__change_bg__)
+        self.more_pb = QPushButton("More")
+        menu = QMenu(self)
+        menu.addAction("Set density\u2026").triggered.connect(self.__set_density__)
+        menu.addAction("Set molar mass\u2026").triggered.connect(self.__set_molar_mass__)
+        menu.addSeparator()
+        self.information_action = menu.addAction("Show all information")
+        self.information_action.setCheckable(True)
+        self.information_action.toggled.connect(self.__hide_show_context__)
+        menu.addSeparator()
+        menu.addAction("Remove\u2026").triggered.connect(self.__remove_from_list__)
+        self.more_pb.setMenu(menu)
+        self.export_pb = QPushButton("Export")
+        self.export_pb.setObjectName("primary")
+        self.export_pb.clicked.connect(self.__export_measurement__)
+        for button in (self.change_bg_pb, self.more_pb, self.export_pb):
+            buttons.addWidget(button)
+        layout.addWidget(self.button_widget)
+        
+        self.context_widget = QWidget()
+        context_layout = QGridLayout(self.context_widget)
+        context_layout.setContentsMargins(0, 6, 0, 0)
+        context_layout.setVerticalSpacing(3)
+        context_layout.setColumnStretch(1, 1)
+        self.context_widget.hide()
+        layout.addWidget(self.context_widget)
+        
+        self.__fill_context_widget__()
+        self.set_selected(False)
+        self.update_theme()
+        
+    def update_theme(self):
+        '''
+        Shows the dot in the colour of the measurement in the current theme.
+        '''
+        colors = theme()["curves"]
+        self.color_lb.setStyleSheet("color:" + colors[self.color_index % len(colors)])
+        
+    def set_selected(self, selected):
+        '''
+        Highlights the entry of the current measurement and shows its buttons.
+
+        Parameters
+        ----------
+        selected : bool
+            If the measurement of the entry is the current one.
+
+        '''
+        self.button_widget.setVisible(selected)
+        self.context_widget.setVisible(selected and self.information_action.isChecked())
+        self.setProperty("selected", selected)
+        # needed to apply the style sheet to the changed property
+        self.style().unpolish(self)
+        self.style().polish(self)
+        
+    def mousePressEvent(self, event):
+        '''
+        Selects the entry.
+        '''
+        if event.button() == QtCore.Qt.MouseButton.LeftButton:
+            self.clicked.emit()
         
     def insert_one_row(self, label_str, content_str):
         '''
@@ -73,7 +156,7 @@ class FileCollapsibleWidget(QWidget):
 
         '''
         row_count = self.context_widget.layout().rowCount()
-        label = QLabel(label_str)
+        label = text_label(label_str, "muted")
         label.setWordWrap(True)
         self.context_widget.layout().addWidget(label, row_count, 0)
         label = QLabel(content_str)
@@ -84,6 +167,19 @@ class FileCollapsibleWidget(QWidget):
         '''
         Fills in all information about the measurement.
         '''
+        def value_range(values, unit):
+            '''
+            Writes the smallest and largest value, or only one if they are the same.
+            '''
+            low, high = round(float(np.min(values))), round(float(np.max(values)))
+            return "{} {}".format(low, unit) if low == high else "{} to {} {}".format(low, high, unit)
+        
+        parts = ["{} points".format(len(self.measurement))]
+        if len(self.measurement) > 0:
+            parts += [value_range(self.measurement.temperature, "K"), value_range(self.measurement.field, "Oe")]
+        self.range_lb.setText("   ".join(parts))
+        self.corrections_lb.setText("{} jump corrections   {} unmatched".format(self.measurement.nr_jump_corrected_datapoints,
+                                                                               self.measurement.nr_not_matching_datapoints))
         self.insert_one_row("title", self.measurement.sample_rdf.title)
         self.insert_one_row("number of datapoints", str(len(self.measurement.sample_rdf)))
         self.insert_one_row("jump corrections", str(self.measurement.nr_jump_corrected_datapoints))
@@ -97,29 +193,21 @@ class FileCollapsibleWidget(QWidget):
         self.insert_one_row("sample holder", str(self.measurement.sample_rdf.sample_holder))
         self.insert_one_row("sample holder detail", str(self.measurement.sample_rdf.sample_holder_detail))
         self.insert_one_row("offset", str(self.measurement.sample_rdf.sample_offset) + " mm")
-        self.context_widget.layout().addWidget(self.export_pb, self.context_widget.layout().rowCount(), 0, 1, -1)
     
     def __refill_context_widget__(self):
         '''
         Replaces the shown information after the measurement was changed.
         '''
-        # the first four elements are the fixed buttons
-        for i in reversed(range(4, self.context_widget.layout().count())):
-            self.context_widget.layout().itemAt(i).widget().setParent(None)
+        while self.context_widget.layout().count() > 0:
+            self.context_widget.layout().takeAt(0).widget().deleteLater()
         self.__fill_context_widget__()
+        self.changed.emit()
             
-    def __hide_show_context__(self, event):
+    def __hide_show_context__(self, visible):
         '''
-        Expands or collapses the entry.
+        Shows or hides the sample information.
         '''
-        if self.context_widget.isHidden():
-            self.groupBox.show()
-            self.context_widget.show()
-            self.measurement_tb.setArrowType(QtCore.Qt.ArrowType.UpArrow)
-        else:
-            self.groupBox.hide()
-            self.context_widget.hide()
-            self.measurement_tb.setArrowType(QtCore.Qt.ArrowType.DownArrow)
+        self.context_widget.setVisible(visible)
             
     def __remove_from_list__(self, event):
         '''
@@ -145,7 +233,6 @@ class FileCollapsibleWidget(QWidget):
         old_datapoints = list(self.measurement)
         self.measurement.__set_background_rdf__(new_bg_filename)
         self.measurement.__create_measurement_datapoints__(self.measurement.direct_mapping)
-        self.__refill_context_widget__()
         new_indices = {id(mdp.sample_rdp) : index for index, mdp in enumerate(self.measurement)}
         for plot_window in self.plot_windows:
             dataplot = plot_window.measurement_dataplot
@@ -157,6 +244,7 @@ class FileCollapsibleWidget(QWidget):
                     sample_ids = [id(old_datapoints[index].sample_rdp) for index in index_map]
                     dataplot.index_maps[i] = np.array([new_indices[s] for s in sample_ids if s in new_indices], dtype=int)
             dataplot.__replot__()
+        self.__refill_context_widget__()
             
     def __set_density__(self, event):
         '''

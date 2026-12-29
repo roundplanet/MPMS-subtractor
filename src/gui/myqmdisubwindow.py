@@ -6,9 +6,12 @@ Created on Tue May 20 08:31:41 2025
 
 @author: kaisjuli
 """
-from PyQt6.QtWidgets import QMdiSubWindow
+from PyQt6.QtCore import Qt
+from PyQt6.QtGui import QColor, QPalette
+from PyQt6.QtWidgets import QApplication, QMdiSubWindow
 
 from .measurementdataplot import MeasurementDataplot
+from .theme import theme
 
 class MyQMdiSubWindow(QMdiSubWindow):
     '''
@@ -40,11 +43,29 @@ class MyQMdiSubWindow(QMdiSubWindow):
 
         '''
         super().__init__()
-        self.measurement_dataplot = MeasurementDataplot(measurements, index_maps, labels)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        # every measurement keeps its colour, unless one is shown several times
+        colors = [collapsible.color_index for collapsible in collapsibles]
+        self.measurement_dataplot = MeasurementDataplot(measurements, index_maps, labels,
+                                                        colors if len(set(colors)) == len(colors) else None)
         if len(measurements) == 1:
             self.setWindowTitle(measurements[0].sample_rdf.filename.split("/")[-1])
+        else:
+            self.setWindowTitle("Comparison")
         self.setWidget(self.measurement_dataplot)
         self.collapsibles = collapsibles
+        self.update_theme()
+        
+    def update_theme(self):
+        '''
+        Sets the colours of the title bar and the frame, which are only visible if the plots
+        are side by side. The buttons of the title bar are always black.
+        '''
+        palette = QApplication.palette()
+        self.measurement_dataplot.setPalette(palette)
+        self.measurement_dataplot.setAutoFillBackground(True)
+        palette.setColor(QPalette.ColorRole.Window, QColor(theme()["title"]))
+        self.setPalette(palette)
         
     def closeEvent(self, event):
         '''

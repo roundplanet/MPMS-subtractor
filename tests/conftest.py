@@ -86,8 +86,11 @@ def mpms3_files(tmp_path):
 
 
 @pytest.fixture(scope="session")
-def app():
+def app(tmp_path_factory):
     from PyQt6.QtWidgets import QApplication
+    from PyQt6.QtCore import QSettings
+    # the tests must not change the settings of the user
+    QSettings.setPath(QSettings.Format.IniFormat, QSettings.Scope.UserScope, str(tmp_path_factory.mktemp("settings")))
     return QApplication.instance() or QApplication([])
 
 

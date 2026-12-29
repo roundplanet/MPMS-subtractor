@@ -1,0 +1,164 @@
+"""Tests of the main window: panels, themes, settings and the selection of datapoints."""
+import numpy as np
+import pytest
+from matplotlib.backend_bases import MouseEvent
+from matplotlib.colors import to_hex
+
+from conftest import CONSTANTS, POINTS, write_mpms3
+
+
+@pytest.fixture
+def window(app):
+    from src.gui.main_window import MainWindow
+    from src.gui.settings import DEFAULTS, set_setting
+    for name, value in DEFAULTS.items():
+        set_setting(name, value)
+    w = MainWindow()
+    pump(app)
+    yield w
+    w.close()
+
+
+@pytest.fixture
+def two_measurements(app, window, tmp_path, mpms3_files):
+    second = write_mpms3(tmp_path / "second.rw.dat", [(T, H, 2 * M) for T, H, M in POINTS])
+    for sample in (mpms3_files[0], second):
+        window.add_measurement(sample, mpms3_files[1], CONSTANTS["MPMS3"], "MPMS3")
+    pump(app)
+    return [collapsible.measurement for collapsible in window.__collapsibles__()]
+
+
+def pump(app):
+    for _ in range(5):
+        app.processEvents()
+
+
+def click(app, plot, scatter, index, dblclick=False):
+    """Clicks on the drawn position of a datapoint, like the mouse."""
+    canvas = plot.figure_canvas
+    canvas.draw()
+    x, y = plot.ax.transData.transform(scatter.get_offsets()[index])
+    canvas.callbacks.process("button_press_event", MouseEvent("button_press_event", canvas, x, y, 1, dblclick=dblclick))
+    pump(app)
+
+
+def test_click_selects_the_datapoint_everywhere(app, window, two_measurements):
+    first, second = two_measurements
+    collapsibles = window.__collapsibles__()
+    window.__add_plot__([first, second], collapsibles, [None, np.array([1, 3, 5])], ["a", "b"])
+    pump(app)
+    plot = window.current_plot()
+    click(app, plot, plot.ax.collections[1], 1)
+    assert window.current_measurement is second and window.selected_datapoint() == 3
+    assert window.datapoint_table.currentRow() == 3
+    assert window.scans_panel.values["Temperature"].text() == "40.00 K"
+    assert window.panel_titles["scans"].text() == "Datapoint #3"
+    assert [c.property("selected") for c in collapsibles] == [False, True]
+    # the double click opens the dialog once and at the same datapoint of the subset
+    click(app, plot, plot.ax.collections[1], 1, dblclick=True)
+    assert [dialog.indexes["tl"] for dialog in plot.dialogs] == [1]
+
+
+def test_table_and_steps_change_the_selection(app, window, two_measurements):
+    window.datapoint_table.selectRow(4)
+    assert window.selected_datapoint() == 4
+    window.scans_panel.next_pb.click()
+    window.scans_panel.next_pb.click()
+    assert window.selected_datapoint() == 0  # continues at the other end
+    window.show_measurement(two_measurements[0])
+    assert window.current_plot().measurements == [two_measurements[0]]
+    window.close_all_mdi_subwindows()
+    pump(app)
+    assert window.current_plot() is None
+    window.scans_panel.compare_pb.click()  # opens the closed plot again
+    assert len(window.current_plot().dialogs) == 1
+
+
+def test_panels_are_hidden_and_remembered(app, window, two_measurements):
+    from src.gui.main_window import PANELS, MainWindow
+    for name in PANELS:
+        size = window.__panel_size__(name)
+        window.panel_buttons[name].trigger()
+        assert window.panels[name].isHidden()
+        window.select_datapoint(two_measurements[0], 2)
+        window.panel_buttons[name].trigger()
+        pump(app)
+        assert not window.panels[name].isHidden() and abs(window.__panel_size__(name) - size) <= 2
+    # the panels were updated although the selection changed while they were hidden
+    assert window.datapoint_table.currentRow() == 2
+    window.set_panel_visible("table", False)
+    window.close()
+    other = MainWindow()
+    assert [name for name in PANELS if other.panels[name].isHidden()] == ["table"]
+    other.close()
+
+
+def test_theme_changes_open_plots_and_is_remembered(app, window, two_measurements):
+    from src.gui.settings import get_setting
+    from src.gui.settingsdialog import SettingsDialog
+    from src.gui.theme import THEMES
+    window.open_datapoints()
+    plot = window.current_plot()
+    plot.fixed_center_action.trigger()
+    plot.ax.set_xlim(20, 40)
+    settings = SettingsDialog(window)
+    for name in ("dark", "light", "dark"):
+        settings.theme_buttons[name].click()
+        colors = THEMES[name]
+        assert get_setting("appearance/theme") == name
+        assert to_hex(plot.figure.get_facecolor()) == colors["plot"]
+        assert to_hex(plot.ax.collections[0].get_facecolor()[0]) == colors["curves"][1]
+        assert to_hex(plot.dialogs[0].axes["tl"].collections[0].get_facecolor()[0]) == colors["scans"][0]
+        assert plot.center_mode == "fixed" and plot.ax.get_xlim() == (20, 40)
+    pump(app)
+    plot.dialogs[0].close()
+
+
+def test_invalid_settings_are_replaced_by_defaults(app):
+    from src.gui import settings, theme
+    settings.set_setting("panels/scans_size", "wide")
+    settings.set_setting("appearance/theme", "pink")
+    assert settings.get_setting("panels/scans_size") == settings.DEFAULTS["panels/scans_size"]
+    theme.apply_theme(app, settings.get_setting("appearance/theme"))
+    assert theme.theme() is theme.THEMES["light"]
+
+
+def test_removing_measurements_and_colors(app, window, two_measurements, mpms3_files, monkeypatch):
+    from src.gui import filecollapsiblewidget
+    monkeypatch.setattr(filecollapsiblewidget.QMessageBox, "exec", lambda self: 1024)
+    window.__collapsibles__()[0].__remove_from_list__(None)
+    pump(app)
+    assert window.current_measurement is two_measurements[1] and len(window.__plots__()) == 1
+    window.add_measurement(*mpms3_files, CONSTANTS["MPMS3"], "MPMS3")
+    # the free colour is used again, the other measurement keeps its colour
+    assert [c.color_index for c in window.__collapsibles__()] == [1, 0]
+    for _ in range(2):
+        window.__collapsibles__()[0].__remove_from_list__(None)
+    pump(app)
+    assert window.current_measurement is None and window.datapoint_table.rowCount() == 0
+    assert not window.toolbar_actions["Export"][0].isEnabled()
+
+
+def test_measurement_without_matching_background(app, window, tmp_path, mpms3_files):
+    background = write_mpms3(tmp_path / "far.rw.dat", [(T + 50, H, M) for T, H, M in POINTS], False)
+    window.add_measurement(mpms3_files[0], background, CONSTANTS["MPMS3"], "MPMS3")
+    pump(app)
+    assert window.datapoint_table.rowCount() == 0 and not window.scans_panel.next_pb.isEnabled()
+    assert "6 without a matching background" in window._console.toPlainText()
+
+
+def test_plots_side_by_side(app, window, two_measurements):
+    window.tile_all_mdi_subwindows()
+    pump(app)
+    first, second = window.mdiArea.subWindowList()
+    assert not first.geometry().intersects(second.geometry())
+    window.show_plots_as_tabs()
+    assert len(window.__plots__()) == 2
+
+
+def test_number_format_is_kept_after_a_change(window, two_measurements):
+    plot = window.current_plot()
+    plot.fixed_center_action.trigger()
+    plot.log_y_action.trigger()
+    plot.log_y_action.trigger()
+    assert plot.ax.yaxis.get_major_formatter()(1e-4) == "1.00e\u221204"
