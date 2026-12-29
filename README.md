@@ -52,9 +52,22 @@ To see messages in a console, double click `start.bat` instead, or run
    - **direct mapping:** by their order, for two identical sequences
    - **indirect mapping:** by the closest temperature and field and the same scan direction
    - In both cases, scans which differ by more than 0.25 K or 2 Oe are left out. Their number is shown as
-     *nonmatching datapoints* in the file list.
-3. Right click on the plot to change the shown quantity, double click on a datapoint to inspect its scans.
-4. Expand the entry in the file list to change the background, to set density and molar mass, or to export.
+     *unmatched* in the measurements panel.
+3. Right click on the plot to change the shown quantity. Click on a datapoint to select it, double click to
+   compare its scans with those of the next datapoints.
+4. Click on a measurement in the panel on the left to change the background, to set density and molar mass
+   (*More*), or to export.
+
+The window has three panels around the plots. Each one can be hidden and shown again with the buttons at the
+left and right end of the toolbar:
+
+| Panel | Content | Shortcut |
+| --- | --- | --- |
+| left | opened measurements | Ctrl+1 |
+| bottom | table of all datapoints, and the log | Ctrl+2 |
+| right | scans and fit of the selected datapoint | Ctrl+3 |
+
+The light or dark theme is selected in *Settings*. *Plots* arranges the plots as tabs or side by side.
 
 ### Supported files
 

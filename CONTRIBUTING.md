@@ -27,6 +27,8 @@ Please do not commit measurement files or copyrighted manuals.
 | `src/calculation` | Background subtraction, dipole fit, conversion to a moment |
 | `src/data` | File readers and data model |
 | `src/gui` | Windows and dialogs, with the Qt Designer layouts in `ui_files` |
+| `src/gui/theme.py` | Colours, style sheet and symbols of both themes |
+| `src/gui/settings.py` | Stored settings; their window is in `settingsdialog.py` |
 | `src/constants` | Coil geometry and calibration factors of the devices |
 | `tests` | Automatic tests |
 

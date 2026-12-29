@@ -16,6 +16,8 @@
 
 ### Fixed
 
+- The number format of the y-axis was lost after changing the shown quantity.
+- A double click on overlapping measurements opened one window for each of them.
 - The export could overwrite the loaded raw data without asking.
 - The sample information of MPMS5 files was always empty.
 - MPMS5 files with a single scan could not be opened.
@@ -29,6 +31,11 @@
 
 ### Changed
 
+- New appearance: a toolbar instead of the menu, plots as tabs and measurements as cards with their own
+  colour. The measurements, the scans of the selected datapoint and a table of all datapoints are panels
+  which can be hidden. Light and dark theme, selected in the new settings window.
+- Menu *Windows*: *minimize* and *cascade* were removed, *tile* is now *Plots > Side by side*.
+- PyQt6 6.8 or newer is required.
 - The program uses PyQt6 instead of PyQt5 and is developed with Python 3.15. An existing environment has to
   be created again, see `README.md`. The windows have the current Windows style and follow its dark mode.
 
