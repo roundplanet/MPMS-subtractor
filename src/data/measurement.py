@@ -44,6 +44,29 @@ def squared_relative_distance(values : np.ndarray, goal : float) -> np.ndarray:
         distances[finite] = ((values[finite] - goal) / (value_range if value_range > 0 else 1.0))**2
     return distances
 
+def part_of_progress(progress, start : float, end : float):
+    '''
+    Creates the function to report the progress of one step, e.g. of reading a file.
+
+    Parameters
+    ----------
+    progress : callable | None
+        The function for the whole progress.
+    start : float
+        The whole progress at the start of the step.
+    end : float
+        The whole progress at the end of the step.
+
+    Returns
+    -------
+    callable | None
+        None if the progress is not reported.
+
+    '''
+    if progress is None:
+        return None
+    return lambda text, fraction: progress(text, start + (end - start) * fraction)
+
 class Measurement():
     """
     A class to represent a measurement and provide methods to access the fitted data.
@@ -103,7 +126,8 @@ class Measurement():
                  background_filename : str | None = None,
                  constants_filename : str | None = None,
                  device : str = "MPMS3",
-                 direct_mapping : bool = True
+                 direct_mapping : bool = True,
+                 progress=None
         ) -> None:
         '''
         Loads all files and directly performs the subtraction and the fits.
@@ -121,17 +145,19 @@ class Measurement():
         direct_mapping : bool
             True matches the scans by their order, False by temperature, field and scan
             direction.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
 
         '''
         
         self.device : str = device
         self.direct_mapping : bool = direct_mapping
-        self.__set_sample_rdf__(sample_filename)
-        self.__set_background_rdf__(background_filename)
+        self.__set_sample_rdf__(sample_filename, progress)
+        self.__set_background_rdf__(background_filename, progress)
         self.__set_constants__(constants_filename)
-        self.__create_measurement_datapoints__(direct_mapping)
+        self.__create_measurement_datapoints__(direct_mapping, progress)
         
-    def __set_sample_rdf__(self, sample_filename : str) -> None:
+    def __set_sample_rdf__(self, sample_filename : str, progress=None) -> None:
         '''
         Sets the sample raw datafile.
 
@@ -139,6 +165,8 @@ class Measurement():
         ----------
         sample_filename : str
             The filename of the raw datafile of the sample.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
 
         Returns
         -------
@@ -147,22 +175,24 @@ class Measurement():
         '''
         if sample_filename is not None:
             if self.device == "MPMS3":
-                self.sample_rdf : MPMS3RawDataFile | None = MPMS3RawDataFile(sample_filename)
+                self.sample_rdf : MPMS3RawDataFile | None = MPMS3RawDataFile(sample_filename, part_of_progress(progress, 0, 0.1))
             elif self.device == "MPMS":
-                self.sample_rdf : MPMSRawDataFile | None = MPMSRawDataFile(sample_filename)
+                self.sample_rdf : MPMSRawDataFile | None = MPMSRawDataFile(sample_filename, part_of_progress(progress, 0, 0.1))
             self.name : str = sample_filename.split("/")[-1]
         else:
             self.sample_rdf : MPMS3RawDataFile | MPMSRawDataFile | None = None
             self.name : str = ''
             
-    def __set_background_rdf__(self, background_filename : str) -> None:
+    def __set_background_rdf__(self, background_filename : str, progress=None) -> None:
         '''
         Sets the background raw datafile.
 
         Parameters
         ----------
         background_filename : str
-            THe filename of the raw datafile of the background.
+            The filename of the raw datafile of the background.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
 
         Returns
         -------
@@ -171,9 +201,9 @@ class Measurement():
         '''
         if background_filename is not None:
             if self.device == "MPMS3":
-                self.background_rdf : MPMS3RawDataFile | None = MPMS3RawDataFile(background_filename)
+                self.background_rdf : MPMS3RawDataFile | None = MPMS3RawDataFile(background_filename, part_of_progress(progress, 0.1, 0.2))
             elif self.device == "MPMS":
-                self.background_rdf : MPMSRawDataFile | None = MPMSRawDataFile(background_filename)
+                self.background_rdf : MPMSRawDataFile | None = MPMSRawDataFile(background_filename, part_of_progress(progress, 0.1, 0.2))
         else:
             self.background_rdf : MPMS3RawDataFile | MPMSRawDataFile | None = None
             
@@ -194,7 +224,7 @@ class Measurement():
                     name, value = line.strip().split(",", 1)
                     self.constants[name] = float(value)
         
-    def __create_measurement_datapoints__(self, direct_mapping : bool) -> None:
+    def __create_measurement_datapoints__(self, direct_mapping : bool, progress=None) -> None:
         '''
         Creates all measurement datapoints according to the mapping option.
 
@@ -203,6 +233,8 @@ class Measurement():
         direct_mapping : bool
             If the mapping of the sample raw datapoints towards the background raw
             datapoints is direct or indirect.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
 
         Raises
         ------
@@ -214,13 +246,23 @@ class Measurement():
         None.
 
         '''
+        def report(rdf):
+            '''
+            Iterates over the scans of a file and reports the progress. Most of the time is
+            needed for the fits.
+            '''
+            for index, scan in enumerate(rdf):
+                if progress is not None:
+                    progress("Fitting datapoint {} of {}".format(index + 1, len(rdf)), 0.2 + 0.8 * index / len(rdf))
+                yield scan
+                
         self.datapoints : MeasurementDataPointContainer = MeasurementDataPointContainer()
         self.nr_not_matching_datapoints : int = 0
         if direct_mapping:
             if (self.sample_rdf is not None) and (self.background_rdf is not None):
                 # zip stops at the shorter file, the remaining sample scans have no partner
                 self.nr_not_matching_datapoints += max(0, len(self.sample_rdf) - len(self.background_rdf))
-                for s, b in zip(self.sample_rdf, self.background_rdf):
+                for s, b in zip(report(self.sample_rdf), self.background_rdf):
                     try:
                         # tolerances: 0.25 K and 2 Oe
                         if abs(s.temperature - b.temperature) > 0.25 or abs(s.field - b.field) > 2:
@@ -231,17 +273,17 @@ class Measurement():
                     except ValueError as err:
                         raise err
             elif self.sample_rdf is not None:
-                for s in self.sample_rdf:
+                for s in report(self.sample_rdf):
                     self.datapoints.add(s, None, self.constants)
             else:
-                for b in self.background_rdf:
+                for b in report(self.background_rdf):
                     self.datapoints.add(None, b, self.constants)
         else:
             if (self.sample_rdf is not None) and (self.background_rdf is not None):
                 # maximal allowed deviations in K and Oe
                 max_temp_diff = 0.25
                 max_field_diff = 2
-                for s in self.sample_rdf:
+                for s in report(self.sample_rdf):
                     bg = None
                     for b in self.background_rdf:
                         if abs(b.temperature - s.temperature) < max_temp_diff and abs(b.field - s.field) < max_field_diff and b.scan_direction == s.scan_direction:
@@ -264,7 +306,7 @@ class Measurement():
                     else:
                         self.datapoints.add(s, bg, self.constants)
             else:
-                for s in self.sample_rdf:
+                for s in report(self.sample_rdf):
                     self.datapoints.add(s, None, self.constants)
                     
     def datapoint_subset(self, index_map : np.ndarray) -> list[MeasurementDataPoint]:

@@ -58,7 +58,7 @@ class MPMSRawDataFile():
         The molar mass of the sample.
     """
     
-    def __init__(self, filename : str) -> None:
+    def __init__(self, filename : str, progress=None) -> None:
         '''
         Reads the header and all scans of the file. The SQUID range and gain are only stored
         in the .dc.diag file, which has to be in the same folder.
@@ -67,6 +67,8 @@ class MPMSRawDataFile():
         ----------
         filename : str
             The filename of the .dc.raw file, with "/" as separator.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
 
         '''
         self.datapoints : RawDataPointContainer = RawDataPointContainer()
@@ -90,6 +92,8 @@ class MPMSRawDataFile():
         diag_arr : np.array = np.loadtxt(filename[:-3] + "diag", skiprows=27, delimiter=",", usecols=[7,8], ndmin=2)
         
         for index, arr in enumerate(splitted_arr):
+            if progress is not None:
+                progress("Reading scan {}".format(index + 1), index / len(splitted_arr))
             info_dic = {}
             info_dic["RANGE"] : int = int(diag_arr[index, 0])
             info_dic["GAIN"] : int = int(diag_arr[index, 1])

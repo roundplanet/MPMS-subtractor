@@ -6,6 +6,8 @@ Created on Mon May 12 12:14:16 2025
 
 @author: kaisjuli
 """
+import os
+
 from .mpms3rawdatapoint import MPMS3RawDataPoint
 from .rawdatapointcontainer import RawDataPointContainer
 
@@ -55,7 +57,7 @@ class MPMS3RawDataFile():
         The molar mass of the sample.
     """
     
-    def __init__(self, filename : str) -> None:
+    def __init__(self, filename : str, progress=None) -> None:
         '''
         Reads the header and all scans of the file.
 
@@ -63,17 +65,22 @@ class MPMS3RawDataFile():
         ----------
         filename : str
             The filename of the raw datafile, with "/" as separator.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
 
         '''
         self.datapoints : RawDataPointContainer = RawDataPointContainer()
         self.filename : str = filename
         
+        size : int = max(1, os.path.getsize(filename))
+        position : int = 0
         with open(filename) as file:
             info_buffer : list[str] = []
             data_flag : bool = False
             data_info_buffer : str = ""
             data_buffer : list[list[str]] = []
             for index, line in enumerate(file):
+                position += len(line)
                 if line[:5] == "TITLE":
                     self.title : str = line[6:-1]
                 if line[:4] == "INFO":
@@ -84,6 +91,8 @@ class MPMS3RawDataFile():
                     # every scan starts with a line of secondary information, followed by its data; the
                     # previous scan is complete as soon as the next information line appears
                     if line[0] == ";":
+                        if progress is not None:
+                            progress("Reading scan {}".format(len(self.datapoints) + 1), min(1, position / size))
                         if data_info_buffer != "":
                             self.datapoints.add(data_info_buffer, data_buffer, "MPMS3")
                             data_buffer : list[list[str]] = []

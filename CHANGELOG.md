@@ -16,6 +16,7 @@
 
 ### Fixed
 
+- A new background file which could not be read left the measurement in an unusable state.
 - The number format of the y-axis was lost after changing the shown quantity.
 - A double click on overlapping measurements opened one window for each of them.
 - The export could overwrite the loaded raw data without asking.
@@ -37,6 +38,7 @@
 - Menu *Windows*: *minimize* and *cascade* were removed, *tile* is now *Plots > Side by side*.
 - New window *Compare*: the M(T) and M(H) curves inside of the measurements are recognised automatically and only
   have to be ticked. Typing the limits is still possible with *Add own range*.
+- A window with the progress and a cancel button is shown if loading takes longer.
 - The background file is shown for each measurement.
 - The arrow keys change the selected datapoint.
 - PyQt6 6.8 or newer is required.

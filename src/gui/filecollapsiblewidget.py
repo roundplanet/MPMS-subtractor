@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QMenu, QHBoxL
 from PyQt6 import QtCore
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
+from .loadingdialog import LoadingCancelled, LoadingDialog
 from .theme import ElidedLabel, curve_color, text_label
 
 class FileCollapsibleWidget(QFrame):
@@ -237,8 +238,18 @@ class FileCollapsibleWidget(QFrame):
             return
         # other scans may match the new background, so the indices of the datapoints change
         old_datapoints = list(self.measurement)
-        self.measurement.__set_background_rdf__(new_bg_filename)
-        self.measurement.__create_measurement_datapoints__(self.measurement.direct_mapping)
+        old_state = {name: getattr(self.measurement, name) for name in ("background_rdf", "datapoints", "nr_not_matching_datapoints")}
+        try:
+            with LoadingDialog([self.measurement.sample_rdf.filename], self.window()) as progress:
+                self.measurement.__set_background_rdf__(new_bg_filename, progress)
+                self.measurement.__create_measurement_datapoints__(self.measurement.direct_mapping, progress)
+        except BaseException as error:
+            # keeps the previous background after a cancellation or if the file can not be read
+            for name, value in old_state.items():
+                setattr(self.measurement, name, value)
+            if isinstance(error, LoadingCancelled):
+                return
+            raise
         new_indices = {id(mdp.sample_rdp) : index for index, mdp in enumerate(self.measurement)}
         for plot_window in self.plot_windows:
             dataplot = plot_window.measurement_dataplot

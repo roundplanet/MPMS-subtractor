@@ -29,7 +29,7 @@ class MeasurementContainer():
         self.container : list[Measurement] = []
         
     def add(self, sample_filename : str, background_filename : None | str, 
-            constants_filename : str, device : str, direct_mapping : bool = True) -> Measurement:
+            constants_filename : str, device : str, direct_mapping : bool = True, progress=None) -> Measurement:
         '''
         Creates a new measurement and adds it to the container.
 
@@ -41,6 +41,8 @@ class MeasurementContainer():
             The filename to the background measurement.
         direct_mapping : bool, optional
             If the mapping should be direct or indirect. The default is True.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
 
         Returns
         -------
@@ -49,7 +51,7 @@ class MeasurementContainer():
 
         '''
         measurement : Measurement = Measurement(sample_filename, background_filename,
-                                                constants_filename, device, direct_mapping)
+                                                constants_filename, device, direct_mapping, progress)
         self.container.append(measurement)
         return measurement
         

@@ -17,6 +17,7 @@ from .openmeasurementdialog import OpenMeasurementDialog
 from .openmeasurementfromscandialog import ConvertMeasurementFromScanDialog
 from .convert_he3_raw_data_dialog import ConvertHe3RawDataDialog
 from .filecollapsiblewidget import FileCollapsibleWidget
+from .loadingdialog import LoadingCancelled, LoadingDialog
 from .myqmdisubwindow import MyQMdiSubWindow
 from .comparedialog import CompareDialog
 from .datapointtable import DatapointTable
@@ -327,12 +328,34 @@ class MainWindow(QMainWindow):
         open_measurement_dialog = OpenMeasurementDialog(self.starting_dir)
         if open_measurement_dialog.exec():
             self.starting_dir : str = open_measurement_dialog.starting_dir
-            for sample_filename in open_measurement_dialog.sample_filenames:
-                self.add_measurement(sample_filename,
-                                     open_measurement_dialog.background_filename,
-                                     open_measurement_dialog.constants_filename,
-                                     open_measurement_dialog.device_cb.currentText(),
-                                     open_measurement_dialog.direct_mapping_cb.isChecked())
+            self.load_measurements(open_measurement_dialog.sample_filenames,
+                                   open_measurement_dialog.background_filename,
+                                   open_measurement_dialog.constants_filename,
+                                   open_measurement_dialog.device_cb.currentText(),
+                                   open_measurement_dialog.direct_mapping_cb.isChecked())
+        
+    def load_measurements(self, sample_filenames, background_filename, constants_filename, device, direct_mapping):
+        '''
+        Loads several files with the same background and shows the progress if it takes longer.
+        After a cancellation the files which are already complete are kept.
+
+        Parameters
+        ----------
+        sample_filenames : list[str]
+            The raw datafiles of the samples.
+        background_filename, constants_filename, device, direct_mapping
+            See add_measurement.
+
+        '''
+        with LoadingDialog(sample_filenames, self) as progress:
+            for index, sample_filename in enumerate(sample_filenames):
+                try:
+                    progress.start_file(index)
+                    self.add_measurement(sample_filename, background_filename, constants_filename, device,
+                                         direct_mapping, progress)
+                except LoadingCancelled:
+                    self._console.append("> Loading cancelled, {} of {} files were loaded".format(index, len(sample_filenames)))
+                    break
         
     def convert_measurement_from_scan(self):
         '''
@@ -350,7 +373,7 @@ class MainWindow(QMainWindow):
         if convert_he3_raw_data_dialog.exec():
             convert_he3_raw_data_dialog.convert()
     
-    def add_measurement(self, sample_filename, background_filename, constants_filename, device, direct_mapping = True):
+    def add_measurement(self, sample_filename, background_filename, constants_filename, device, direct_mapping = True, progress = None):
         '''
         Loads a measurement, adds it to the file list and opens its plot.
 
@@ -366,9 +389,12 @@ class MainWindow(QMainWindow):
             The device, "MPMS3" or "MPMS".
         direct_mapping : bool
             If the scans are matched by their order.
+        progress : LoadingDialog | None
+            Shows the progress.
 
         '''
-        measurement = self.measurements.add(sample_filename, background_filename, constants_filename, device, direct_mapping)
+        measurement = self.measurements.add(sample_filename, background_filename, constants_filename, device,
+                                            direct_mapping, progress)
         
         # the first colour which is not used by another measurement
         used = [collapsible.color_index for collapsible in self.__collapsibles__()]
