@@ -7,7 +7,7 @@ Created on Tue May 13 09:21:06 2025
 @author: kaisjuli
 """
 from PyQt6.QtCore import QDateTime, QSize, Qt, QTimer
-from PyQt6.QtGui import QColor, QKeySequence
+from PyQt6.QtGui import QColor, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QApplication, QDockWidget, QFrame, QHBoxLayout, QMainWindow, QMdiArea, QMenu, QScrollArea, QSizePolicy,
                              QTabWidget, QTextEdit, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
@@ -81,6 +81,7 @@ class MainWindow(QMainWindow):
         self.__create_panels__()
         self.__create_toolbar__()
         self.__update_icons__()
+        self.__create_arrow_keys__()
         self.mdiArea.subWindowActivated.connect(self.__plot_activated__)
         self.statusBar().showMessage("Open a measurement to start")
         
@@ -135,6 +136,9 @@ class MainWindow(QMainWindow):
                 title_layout = QHBoxLayout(title_bar)
                 title_layout.setContentsMargins(10, 9, 8, 9)
                 title_layout.addWidget(self.panel_titles[name])
+            if name == "scans":
+                title_bar.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+                title_bar.setFocusProxy(self.scans_panel)
             panel = QDockWidget(self)
             panel.setTitleBarWidget(title_bar)
             panel.setFeatures(QDockWidget.DockWidgetFeature.NoDockWidgetFeatures)
@@ -190,6 +194,19 @@ class MainWindow(QMainWindow):
         self.__add_panel_button__("table")
         self.__add_panel_button__("scans")
         self.toolbar_actions["Export"][0].setEnabled(False)
+        
+    def __create_arrow_keys__(self):
+        '''
+        Changes the datapoint with the arrow keys after a click into a plot, the scans or the
+        table. The table already uses up and down itself.
+        '''
+        previous, following = (Qt.Key.Key_Left, Qt.Key.Key_Up), (Qt.Key.Key_Right, Qt.Key.Key_Down)
+        for widget, nr_keys in ((self.mdiArea, 2), (self.scans_panel, 2), (self.datapoint_table, 1)):
+            for keys, difference in ((previous, -1), (following, 1)):
+                for key in keys[:nr_keys]:
+                    shortcut = QShortcut(QKeySequence(key), widget)
+                    shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+                    shortcut.activated.connect(lambda difference=difference: self.step_datapoint(difference))
         
     def __add_action__(self, text, symbol, function, tooltip, shortcut=None):
         '''
@@ -430,6 +447,8 @@ class MainWindow(QMainWindow):
         else:
             collapsible = [c for c in self.__collapsibles__() if c.measurement is measurement]
             self.__add_plot__([measurement], collapsible, [None])
+        # the arrow keys change the datapoint
+        self.current_plot().setFocus()
         self.update_panels()
         
     def export_current_measurement(self):
@@ -478,7 +497,8 @@ class MainWindow(QMainWindow):
         
     def step_datapoint(self, difference):
         '''
-        Selects a neighbouring datapoint and continues at the other end of the measurement.
+        Selects a neighbouring datapoint and continues at the other end. If the plot in front
+        shows only a part of the measurement, the other datapoints are skipped.
 
         Parameters
         ----------
@@ -486,8 +506,18 @@ class MainWindow(QMainWindow):
             1 for the next and -1 for the previous datapoint.
 
         '''
-        self.select_datapoint(self.current_measurement,
-                              (self.selected_datapoint() + difference) % len(self.current_measurement))
+        if self.current_measurement is None or len(self.current_measurement) == 0:
+            return
+        plot = self.current_plot()
+        shown = np.array([], dtype=int) if plot is None else plot.shown_datapoints(self.current_measurement)
+        if len(shown) == 0:
+            shown = np.arange(len(self.current_measurement))
+        # the selected datapoint itself does not have to be shown
+        if difference > 0:
+            position = np.searchsorted(shown, self.selected_datapoint(), side="right") + difference - 1
+        else:
+            position = np.searchsorted(shown, self.selected_datapoint()) + difference
+        self.select_datapoint(self.current_measurement, int(shown[position % len(shown)]))
         
     def open_datapoints(self):
         '''
@@ -496,7 +526,7 @@ class MainWindow(QMainWindow):
         plot = self.current_plot()
         index = self.selected_datapoint()
         # the plot in front may show another measurement or only a part of the datapoints
-        if plot is None or plot.marked[0] is not self.current_measurement or plot.marker is None:
+        if plot is None or plot.marked[0] is not self.current_measurement or plot.figure_canvas.marked_scatter is None:
             self.show_measurement(self.current_measurement)
             plot = self.current_plot()
         plot.open_datapoints(self.current_measurement, index)

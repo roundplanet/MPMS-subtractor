@@ -54,7 +54,7 @@ To see messages in a console, double click `start.bat` instead, or run
    - In both cases, scans which differ by more than 0.25 K or 2 Oe are left out. Their number is shown as
      *unmatched* in the measurements panel.
 3. Right click on the plot to change the shown quantity. Click on a datapoint to select it, double click to
-   compare its scans with those of the next datapoints.
+   compare its scans with those of the next datapoints. The arrow keys change the selected datapoint.
 4. Click on a measurement in the panel on the left to change the background, to set density and molar mass
    (*More*), or to export.
 

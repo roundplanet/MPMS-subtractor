@@ -13,9 +13,9 @@ if TYPE_CHECKING:
     
 import numpy as np
     
-from PyQt6.QtCore import QTimer, pyqtSignal
+from PyQt6.QtCore import QPointF, Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QWidget, QVBoxLayout, QMenu
-from PyQt6.QtGui import QActionGroup, QCursor
+from PyQt6.QtGui import QActionGroup, QColor, QCursor, QPainter, QPen
 
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
@@ -43,6 +43,43 @@ def is_missing(value : str | float | None) -> bool:
         return not float(value) > 0
     except (TypeError, ValueError):
         return True
+
+class MarkedCanvas(FigureCanvas):
+    '''
+    A plot with a ring around the selected datapoint. The ring is painted on top of the
+    finished plot. So it can be moved without drawing the plot again, which would be too slow
+    for the arrow keys, and it is not part of saved images.
+    '''
+
+    def __init__(self, figure) -> None:
+        super().__init__(figure)
+        self.marked_scatter = None
+        self.marked_position = 0
+
+    def ring_position(self) -> QPointF | None:
+        '''
+        The center of the ring in the widget, None if the datapoint is not visible.
+        '''
+        scatter = self.marked_scatter
+        if scatter is None or scatter.axes is None or not scatter.get_visible():
+            return None
+        x, y = scatter.axes.transData.transform(scatter.get_offsets()[self.marked_position])
+        if not scatter.axes.bbox.contains(x, y):
+            return None
+        return QPointF(x / self.device_pixel_ratio, self.height() - y / self.device_pixel_ratio)
+
+    def paintEvent(self, event) -> None:
+        '''
+        Shows the plot and the ring.
+        '''
+        super().paintEvent(event)
+        position = self.ring_position()
+        if position is not None:
+            painter = QPainter(self)
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setPen(QPen(QColor(theme()["text"]), 2.5))
+            painter.drawEllipse(position, 9, 9)
+            painter.end()
 
 class MeasurementDataplot(QWidget):
     '''
@@ -101,7 +138,6 @@ class MeasurementDataplot(QWidget):
         self.labels = labels
         self.color_indices = color_indices if color_indices is not None else list(range(len(measurements)))
         self.marked = (None, 0)
-        self.marker = None
         self.clicked_candidates = []
         for measurement, index_map, label, color_index in zip(measurements, index_maps, labels, self.color_indices):
             self.plot_measurement_data(measurement, index_map, label, color_index)
@@ -116,8 +152,10 @@ class MeasurementDataplot(QWidget):
         Creates the figure and the toolbar.
         '''
         self.figure = Figure()
-        self.figure_canvas = FigureCanvas(self.figure)
+        self.figure_canvas = MarkedCanvas(self.figure)
         self.toolbar = NavigationToolbar(self.figure_canvas, self)
+        # a click into the plot activates the arrow keys
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         
         layout = QVBoxLayout()
         layout.addWidget(self.toolbar)
@@ -277,8 +315,6 @@ class MeasurementDataplot(QWidget):
         
         for measurement, index_map, label, color_index in zip(self.measurements, self.index_maps, self.labels, self.color_indices):
             self.plot_measurement_data(measurement, index_map, label, color_index)
-        # the old marker was deleted together with the axes
-        self.marker = None
         self.mark_datapoint(*self.marked)
         
         if any(self.labels):
@@ -328,18 +364,34 @@ class MeasurementDataplot(QWidget):
 
         '''
         self.marked = (measurement, index)
-        if self.marker is not None:
-            self.marker.remove()
-            self.marker = None
+        self.figure_canvas.marked_scatter = None
         for scatter in self.ax.collections:
             if measurement is not None and getattr(scatter, "measurement", None) is measurement:
                 position = np.flatnonzero(scatter.index_map == index)
                 if len(position) > 0:
-                    x, y = scatter.get_offsets()[position[0]]
-                    self.marker = self.ax.scatter([x], [y], s=150, facecolors="none", edgecolors=theme()["text"],
-                                                  linewidths=2, zorder=5)
+                    self.figure_canvas.marked_scatter = scatter
+                    self.figure_canvas.marked_position = position[0]
                     break
-        self.figure_canvas.draw_idle()
+        self.figure_canvas.update()
+
+    def shown_datapoints(self, measurement):
+        '''
+        The numbers of all datapoints of a measurement in this plot, in increasing order.
+
+        Parameters
+        ----------
+        measurement : Measurement
+            The measurement of the datapoints.
+
+        Returns
+        -------
+        np.ndarray
+            Empty if the measurement is not shown or was hidden by its legend entry.
+
+        '''
+        index_maps = [scatter.index_map for scatter in self.ax.collections
+                      if getattr(scatter, "measurement", None) is measurement and scatter.get_visible()]
+        return np.unique(np.concatenate(index_maps)) if len(index_maps) > 0 else np.array([], dtype=int)
 
     def open_datapoints(self, measurement, index):
         '''

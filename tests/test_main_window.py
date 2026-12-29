@@ -165,8 +165,8 @@ def test_number_format_is_kept_after_a_change(window, two_measurements):
 
 
 def test_background_button_fits_into_the_narrowest_panel(app, window, mpms3_files):
-    for background, texts in ((None, ("Background: none", "Add background\u2026")),
-                              (mpms3_files[1], ("Background: background.rw.dat", "Change background\u2026"))):
+    for background, texts in ((None, ("Background: none", "Add background file")),
+                              (mpms3_files[1], ("Background: background.rw.dat", "Change background file"))):
         window.add_measurement(mpms3_files[0], background, CONSTANTS["MPMS3"], "MPMS3")
         card = window.__collapsibles__()[-1]
         assert (card.background_lb.full_text, card.change_bg_pb.text()) == texts
@@ -189,3 +189,78 @@ def test_active_title_bar_is_drawn_in_one_colour(app, window, two_measurements):
         # the original would draw white text and use the accent colour
         row = [image.pixelColor(x, 12) for x in range(40, sub.width() - 80)]
         assert not any(min(color.red(), color.green(), color.blue()) > 250 for color in row)
+
+
+def test_arrow_keys_change_the_datapoint(app, window, two_measurements):
+    from PyQt6.QtCore import Qt
+    from PyQt6.QtTest import QTest
+    Key = Qt.Key
+    window.activateWindow()
+    pump(app)
+
+    def press(key):
+        QTest.keyClick(app.focusWidget(), key)
+        pump(app)
+        return window.selected_datapoint()
+
+    def click_on(widget):
+        window.toolbar.setFocus()
+        QTest.mouseClick(widget, Qt.MouseButton.LeftButton, pos=widget.rect().center())
+        pump(app)
+
+    # the panel itself, its title, its plot and its buttons
+    for widget in (window.scans_panel.values["Field"], window.panel_titles["scans"], window.scans_panel.figure_canvas,
+                   window.scans_panel.compare_pb.parentWidget(), window.current_plot().figure_canvas):
+        window.select_datapoint(two_measurements[1], 2)
+        click_on(widget)
+        assert [press(key) for key in (Key.Key_Right, Key.Key_Down, Key.Key_Left, Key.Key_Up)] == [3, 4, 3, 2]
+        assert window.current_plot().marked == (two_measurements[1], 2)
+        assert window.datapoint_table.currentRow() == 2
+    click_on(window.scans_panel.next_pb)
+    assert window.selected_datapoint() == 3 and press(Key.Key_Right) == 4
+    window.datapoint_table.setFocus()
+    assert [press(key) for key in (Key.Key_Left, Key.Key_Up, Key.Key_Right, Key.Key_Down)] == [3, 2, 3, 4]
+    # nothing happens without a measurement
+    window.current_measurement = None
+    window.step_datapoint(1)
+
+
+def test_steps_skip_datapoints_which_are_not_in_the_plot(app, window, two_measurements):
+    first, second = two_measurements
+    window.__add_plot__([first, second], window.__collapsibles__(), [None, np.array([1, 3, 5])], ["a", "b"])
+    pump(app)
+    window.select_datapoint(second, 2)
+    steps = []
+    for difference in (1, 1, 1, -1, -1):
+        window.step_datapoint(difference)
+        steps.append(window.selected_datapoint())
+    assert steps == [3, 5, 1, 5, 3]
+
+
+def test_ring_follows_the_selected_datapoint(app, window, two_measurements, tmp_path):
+    plot = window.current_plot()
+    canvas, scatter = plot.figure_canvas, plot.ax.collections[0]
+    pump(app)
+    for index in (1, 4):
+        window.select_datapoint(two_measurements[1], index)
+        x, y = plot.ax.transData.transform(scatter.get_offsets()[index]) / canvas.device_pixel_ratio
+        ring = canvas.ring_position()
+        assert abs(ring.x() - x) < 0.01 and abs(canvas.height() - ring.y() - y) < 0.01
+    assert len(plot.ax.collections) == 1  # not a part of the figure, so it is not saved
+    plot.ax.set_xlim(1000, 2000)
+    assert canvas.ring_position() is None
+    window.select_datapoint(two_measurements[0], 1)
+    assert canvas.ring_position() is None
+
+
+def test_holding_an_arrow_key_draws_only_the_last_scans(app, window, two_measurements, monkeypatch):
+    from PyQt6.QtTest import QTest
+    QTest.qWait(150)
+    drawn = []
+    monkeypatch.setattr(window.scans_panel.figure, "clear", lambda: drawn.append(window.selected_datapoint()))
+    window.select_datapoint(two_measurements[1], 0)
+    for _ in range(3):
+        window.step_datapoint(1)
+    assert window.scans_panel.values["Temperature"].text() == "40.00 K"
+    QTest.qWait(150)
+    assert drawn == [3]

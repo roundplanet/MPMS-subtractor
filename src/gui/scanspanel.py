@@ -4,13 +4,16 @@ Panel with the scans and the fit of the selected datapoint.
 """
 import numpy as np
 
-from PyQt6.QtCore import pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtWidgets import QFrame, QGridLayout, QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
 from .theme import text_label, theme
+
+# time in ms without a new datapoint, longer than the time between two repeats of a held key
+DRAW_DELAY : int = 60
 
 class ScansPanel(QWidget):
     '''
@@ -32,6 +35,8 @@ class ScansPanel(QWidget):
         Creates an empty panel.
         '''
         super().__init__()
+        # a click anywhere into the panel activates the arrow keys
+        self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 0, 6, 6)
         frame = QFrame()
@@ -51,16 +56,24 @@ class ScansPanel(QWidget):
         self.previous_pb.clicked.connect(lambda: self.step_clicked.emit(-1))
         self.next_pb = QPushButton("Next \u203a")
         self.next_pb.clicked.connect(lambda: self.step_clicked.emit(1))
-        self.compare_pb = QPushButton("Compare four\u2026")
+        self.compare_pb = QPushButton("Compare four")
         self.compare_pb.clicked.connect(self.compare_clicked)
+        self.previous_pb.setToolTip("Previous datapoint (left or up arrow key)")
+        self.next_pb.setToolTip("Next datapoint (right or down arrow key)")
         for button in (self.previous_pb, self.next_pb, self.compare_pb):
             row.addWidget(button)
         layout.addLayout(row)
+        # Drawing is slow. If an arrow key is held down, it waits until the key is released, so
+        # that the ring and the table move smoothly.
+        self.draw_timer = QTimer(self)
+        self.draw_timer.setSingleShot(True)
+        self.draw_timer.setInterval(DRAW_DELAY)
+        self.draw_timer.timeout.connect(self.__draw__)
         self.show_datapoint(None)
 
     def show_datapoint(self, measurement, index : int = 0, center_mode : str = "free") -> None:
         '''
-        Draws a datapoint in the colours of the current theme.
+        Shows the values of a datapoint and draws its scans after a short delay.
 
         Parameters
         ----------
@@ -72,14 +85,13 @@ class ScansPanel(QWidget):
             If the fit with a "free" or a "fixed" center is shown.
 
         '''
-        self.figure.clear()
-        self.figure.set_facecolor(theme()["plot"])
+        self.draw_timer.start()
+        self.drawn_data = None
         for button in (self.previous_pb, self.next_pb, self.compare_pb):
             button.setEnabled(measurement is not None)
         if measurement is None:
             for label in self.values.values():
                 label.setText("\u2013")
-            self.figure_canvas.draw_idle()
             return
 
         datapoint = measurement[index]
@@ -95,7 +107,18 @@ class ScansPanel(QWidget):
         self.values["Field"].setText("{:.1f} Oe".format(sample.field))
         self.values["Moment"].setText("{:.3e} emu".format(moment))
         self.values["Center"].setText("{:.2f} ({})".format(center, center_mode))
+        self.drawn_data = sample, background, fit, coefficients
 
+    def __draw__(self) -> None:
+        '''
+        Draws the scans of the shown datapoint in the colours of the current theme.
+        '''
+        self.figure.clear()
+        self.figure.set_facecolor(theme()["plot"])
+        if self.drawn_data is None:
+            self.figure_canvas.draw_idle()
+            return
+        sample, background, fit, coefficients = self.drawn_data
         scans = theme()["scans"]
         raw, subtracted = self.figure.subplots(2, 1)
         raw.scatter(sample.raw_position, sample.raw_voltage, s=9, color=scans[0], label="sample")
