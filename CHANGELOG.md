@@ -35,6 +35,7 @@
   colour. The measurements, the scans of the selected datapoint and a table of all datapoints are panels
   which can be hidden. Light and dark theme, selected in the new settings window.
 - Menu *Windows*: *minimize* and *cascade* were removed, *tile* is now *Plots > Side by side*.
+- The background file is shown for each measurement.
 - PyQt6 6.8 or newer is required.
 - The program uses PyQt6 instead of PyQt5 and is developed with Python 3.15. An existing environment has to
   be created again, see `README.md`. The windows have the current Windows style and follow its dark mode.
@@ -45,4 +46,6 @@
 
 ### Removed
 
+- The window *Constants*. It always showed the values of the MPMS3; the constants file is selected when
+  opening a measurement.
 - Bytecode files and the third-party PDFs in `literature`.
