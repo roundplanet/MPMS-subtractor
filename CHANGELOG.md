@@ -39,6 +39,7 @@
 - New window *Compare*: the M(T) and M(H) curves inside of the measurements are recognised automatically and only
   have to be ticked. Typing the limits is still possible with *Add own range*.
 - A window with the progress and a cancel button is shown if loading takes longer.
+- The program asks before it is closed.
 - The background file is shown for each measurement.
 - The arrow keys change the selected datapoint. It is marked in the plots while the panel with its scans is open.
 - PyQt6 6.8 or newer is required.

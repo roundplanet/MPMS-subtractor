@@ -8,7 +8,7 @@ Created on Tue May 13 09:21:06 2025
 """
 from PyQt6.QtCore import QDateTime, QSize, Qt, QTimer
 from PyQt6.QtGui import QColor, QKeySequence, QShortcut
-from PyQt6.QtWidgets import (QApplication, QDockWidget, QFrame, QHBoxLayout, QMainWindow, QMdiArea, QMenu, QScrollArea, QSizePolicy,
+from PyQt6.QtWidgets import (QApplication, QDockWidget, QFrame, QHBoxLayout, QMainWindow, QMdiArea, QMenu, QMessageBox, QScrollArea, QSizePolicy,
                              QTabWidget, QTextEdit, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 import numpy as np
@@ -675,11 +675,40 @@ class MainWindow(QMainWindow):
             self.current_plot().setFocus()
         dialog.deleteLater()
                 
+    def confirm_close(self):
+        '''
+        Asks if the program should really be closed.
+
+        Returns
+        -------
+        bool
+            False if the program has to stay open.
+
+        '''
+        msg = QMessageBox(self)
+        msg.setIcon(QMessageBox.Icon.Question)
+        msg.setWindowTitle("Close MPMS Subtractor")
+        msg.setText("Do you really want to close the program?")
+        number = len(self.measurements)
+        if number > 0:
+            msg.setInformativeText("{} open. Results which were not exported have to be calculated again.".format(
+                "1 measurement is" if number == 1 else "{} measurements are".format(number)))
+        close_pb = msg.addButton("Close program", QMessageBox.ButtonRole.AcceptRole)
+        # Enter and Escape keep the program open
+        cancel_pb = msg.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
+        msg.setDefaultButton(cancel_pb)
+        msg.setEscapeButton(cancel_pb)
+        msg.exec()
+        return msg.clickedButton() is close_pb
+        
     def closeEvent(self, event):
         '''
-        Stores the sizes of the panels and closes all datapoint dialogs, which are independent
+        Asks for a confirmation. Then it stores the sizes of the panels and closes all datapoint dialogs, which are independent
         windows, with the main window.
         '''
+        if not self.confirm_close():
+            event.ignore()
+            return
         for name, panel in self.panels.items():
             if panel.isVisible():
                 self.panel_sizes[name] = self.__panel_size__(name)

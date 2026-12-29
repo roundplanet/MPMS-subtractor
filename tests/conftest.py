@@ -101,3 +101,11 @@ def raise_slot_errors(monkeypatch):
     monkeypatch.setattr(sys, "excepthook", lambda *args: errors.append(args[1]))
     yield
     assert errors == []
+
+
+@pytest.fixture(autouse=True)
+def close_without_question(request, monkeypatch):
+    """Nobody can answer the question when a test closes the main window."""
+    if "app" in request.fixturenames:
+        from src.gui.main_window import MainWindow
+        monkeypatch.setattr(MainWindow, "confirm_close", lambda self: True)

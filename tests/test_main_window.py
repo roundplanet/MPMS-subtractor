@@ -5,11 +5,14 @@ from matplotlib.backend_bases import MouseEvent
 from matplotlib.colors import to_hex
 
 from conftest import CONSTANTS, POINTS, write_mpms3
+from src.gui.main_window import MainWindow
+
+# the tests replace it, because nobody can answer the question
+CONFIRM_CLOSE = MainWindow.confirm_close
 
 
 @pytest.fixture
 def window(app):
-    from src.gui.main_window import MainWindow
     from src.gui.settings import DEFAULTS, set_setting
     for name, value in DEFAULTS.items():
         set_setting(name, value)
@@ -75,7 +78,7 @@ def test_table_and_steps_change_the_selection(app, window, two_measurements):
 
 
 def test_panels_are_hidden_and_remembered(app, window, two_measurements):
-    from src.gui.main_window import PANELS, MainWindow
+    from src.gui.main_window import PANELS
     for name in PANELS:
         size = window.__panel_size__(name)
         window.panel_buttons[name].trigger()
@@ -283,3 +286,33 @@ def test_ring_is_only_shown_with_the_scans(app, window, two_measurements):
     assert window.current_plot().dialogs[0].indexes["tl"] == 3
     window.set_panel_visible("scans", True)
     assert window.current_plot().figure_canvas.ring_position() is not None
+
+
+def test_question_before_closing(app, two_measurements, window, monkeypatch):
+    from PyQt6.QtCore import Qt, QTimer
+    from PyQt6.QtTest import QTest
+    from PyQt6.QtWidgets import QMessageBox
+    window.open_datapoints()
+    dialog = window.current_plot().dialogs[0]
+    monkeypatch.setattr(type(window), "confirm_close", CONFIRM_CLOSE)
+    texts = []
+
+    def close_and_answer(answer):
+        def respond():
+            msg = app.activeModalWidget()
+            texts.append(msg.informativeText())
+            if isinstance(answer, str):
+                next(button for button in msg.buttons() if button.text() == answer).click()
+            else:
+                QTest.keyClick(msg, answer)
+        QTimer.singleShot(100, respond)
+        return window.close()
+
+    for answer in ("Cancel", Qt.Key.Key_Escape, Qt.Key.Key_Return):
+        assert not close_and_answer(answer)
+        assert window.isVisible() and dialog.isVisible()
+    assert close_and_answer("Close program")
+    assert not window.isVisible() and not dialog.isVisible()
+    assert texts[0].startswith("2 measurements are open.")
+    monkeypatch.setattr(type(window), "confirm_close", lambda self: True)
+    assert not any(isinstance(widget, QMessageBox) and widget.isVisible() for widget in app.topLevelWidgets())
