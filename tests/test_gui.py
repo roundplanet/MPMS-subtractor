@@ -127,7 +127,7 @@ def test_export(window, mpms3_files, tmp_path, monkeypatch):
     folder.mkdir()
     patch_file_dialog(monkeypatch, filecollapsiblewidget, "getSaveFileName", (folder / "result.dat").as_posix())
     collapsible.__export_measurement__(None)
-    data = np.loadtxt(folder / "result.dat", delimiter=",", skiprows=16, usecols=(1, 7))
+    data = np.loadtxt(folder / "result.dat", delimiter=",", skiprows=17, usecols=(1, 7))
     np.testing.assert_allclose(data[:, 1], collapsible.measurement.moment)
     info = [line for line in (folder / "result.rw.dat").read_text().splitlines() if line.startswith(";")][0]
     values = dict(part.split(" = ") for part in info.split(";") if part)

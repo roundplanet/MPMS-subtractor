@@ -15,6 +15,7 @@ from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QMenu, QHBoxL
 from PyQt6 import QtCore
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
+from .backgroundshiftdialog import BackgroundShiftDialog
 from .loadingdialog import LoadingCancelled, LoadingDialog
 from .theme import ElidedLabel, curve_color, text_label
 
@@ -89,6 +90,9 @@ class FileCollapsibleWidget(QFrame):
         buttons.addWidget(self.change_bg_pb, 0, 0, 1, 2)
         self.more_pb = QPushButton("More")
         menu = QMenu(self)
+        self.shift_action = menu.addAction("Set background shift")
+        self.shift_action.triggered.connect(self.__set_background_shift__)
+        menu.addSeparator()
         menu.addAction("Set density").triggered.connect(self.__set_density__)
         menu.addAction("Set molar mass").triggered.connect(self.__set_molar_mass__)
         menu.addSeparator()
@@ -185,13 +189,18 @@ class FileCollapsibleWidget(QFrame):
         self.corrections_lb.setText("{} jump corrections   {} unmatched".format(self.measurement.nr_jump_corrected_datapoints,
                                                                                self.measurement.nr_not_matching_datapoints))
         background = self.measurement.background_rdf
-        self.background_lb.set_full_text("Background: " + ("none" if background is None else background.filename.split("/")[-1]))
+        shift = self.measurement.background_shift
+        # the shift comes first, because the end of a long file name is cut off
+        self.background_lb.set_full_text("Background{}: {}".format(" ({:+.2f} mm)".format(shift) if shift != 0 else "",
+                                                                    "none" if background is None else background.filename.split("/")[-1]))
+        self.shift_action.setEnabled(background is not None and self.measurement.device == "MPMS3")
         self.change_bg_pb.setText("Add background file" if background is None else "Change background file")
         self.insert_one_row("title", self.measurement.sample_rdf.title)
         self.insert_one_row("number of datapoints", str(len(self.measurement.sample_rdf)))
         self.insert_one_row("jump corrections", str(self.measurement.nr_jump_corrected_datapoints))
         self.insert_one_row("nonmatching datapoints", str(self.measurement.nr_not_matching_datapoints))
         self.insert_one_row("background selected", str(True if self.measurement.background_rdf is not None else False))
+        self.insert_one_row("background shift", "{:.2f} mm".format(shift))
         self.insert_one_row("material", str(self.measurement.sample_rdf.sample_material))
         self.insert_one_row("comment", str(self.measurement.sample_rdf.sample_comment))
         self.insert_one_row("mass", str(self.measurement.sample_rdf.sample_mass) + " mg")
@@ -250,6 +259,39 @@ class FileCollapsibleWidget(QFrame):
             if isinstance(error, LoadingCancelled):
                 return
             raise
+        self.__update_plots__(old_datapoints)
+        self.__refill_context_widget__()
+        
+    def __set_background_shift__(self, event):
+        '''
+        Asks for the shift of the background, repeats the subtraction and updates all plots.
+        '''
+        dialog = BackgroundShiftDialog(self.measurement, self.window())
+        accepted = dialog.exec() == BackgroundShiftDialog.DialogCode.Accepted.value
+        shift = dialog.shift_sb.value()
+        dialog.deleteLater()
+        # the value of the file can have more digits than the dialog
+        if not accepted or shift == round(self.measurement.background_shift, 2):
+            return
+        old_datapoints = list(self.measurement)
+        try:
+            with LoadingDialog([self.measurement.sample_rdf.filename], self.window()) as progress:
+                self.measurement.set_background_shift(shift, progress)
+        except LoadingCancelled:
+            return
+        self.__update_plots__(old_datapoints)
+        self.__refill_context_widget__()
+        
+    def __update_plots__(self, old_datapoints):
+        '''
+        Draws all plots of the measurement again after its datapoints were calculated again.
+
+        Parameters
+        ----------
+        old_datapoints : list[MeasurementDataPoint]
+            The datapoints before the change.
+
+        '''
         new_indices = {id(mdp.sample_rdp) : index for index, mdp in enumerate(self.measurement)}
         for plot_window in self.plot_windows:
             dataplot = plot_window.measurement_dataplot
@@ -261,7 +303,6 @@ class FileCollapsibleWidget(QFrame):
                     sample_ids = [id(old_datapoints[index].sample_rdp) for index in index_map]
                     dataplot.index_maps[i] = np.array([new_indices[s] for s in sample_ids if s in new_indices], dtype=int)
             dataplot.__replot__()
-        self.__refill_context_widget__()
             
     def __set_density__(self, event):
         '''
@@ -347,6 +388,7 @@ class FileCollapsibleWidget(QFrame):
             file.write("INFO,{},SAMPLE_HOLDER\n".format(str(self.measurement.sample_rdf.sample_holder)))
             file.write("INFO,{},SAMPLE_HOLDER_DETAIL\n".format(str(self.measurement.sample_rdf.sample_holder_detail)))
             file.write("INFO,{},SAMPLE_OFFSET\n".format(str(self.measurement.sample_rdf.sample_offset)))
+            file.write("INFO,{},BACKGROUND_SHIFT\n".format(self.measurement.background_shift))
             file.write("[Data]\n")
             file.write("Time Stamp (sec),Temperature (K),Magnetic Field (Oe)," \
                        "DC Moment Fixed Ctr (emu),DC Moment Err Fixed Ctr (emu),DC Moment Fixed Ctr avg (emu),DC Moment Err Fixed Ctr avg (emu)," \
@@ -394,6 +436,7 @@ class FileCollapsibleWidget(QFrame):
             file.write("INFO,{},SAMPLE_HOLDER\n".format(str(self.measurement.sample_rdf.sample_holder)))
             file.write("INFO,{},SAMPLE_HOLDER_DETAIL\n".format(str(self.measurement.sample_rdf.sample_holder_detail)))
             file.write("INFO,{},SAMPLE_OFFSET\n".format(str(self.measurement.sample_rdf.sample_offset)))
+            file.write("INFO,{},BACKGROUND_SHIFT\n".format(self.measurement.background_shift))
             file.write("[Data]\n")
             file.write("Comment," \
                        "Sample Time Stamp (sec),Sample Raw Position (mm),Sample Raw Voltage (V),Sample Processed Voltage (V),Sample Fixed C Fitted (V),Sample Free C Fitted (V)," \

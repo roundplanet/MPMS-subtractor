@@ -57,6 +57,9 @@ To see messages in a console, double click `start.bat` instead, or run
    compare its scans with those of the next datapoints. The arrow keys change the selected datapoint.
 4. Click on a measurement in the panel on the left to change the background, to set density and molar mass
    (*More*), or to export.
+5. If the background, e.g. a pressure cell, was mounted at a different height than the sample measurement, the
+   subtracted signal is not symmetric. *More > Set background shift* corrects this for the MPMS3. *Suggest*
+   finds the shift with the best dipole fit of the scans above 50 K. Use the moment with the free center then.
 
 *Compare* splits the measurements into their single curves, e.g. M(T) at 100 Oe or M(H) at 2 K, and combines the
 ticked ones in a common plot:

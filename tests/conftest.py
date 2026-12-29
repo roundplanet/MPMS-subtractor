@@ -30,10 +30,13 @@ def background_voltage(position):
     return 0.01 * position + 0.2 * np.sin(position / 6)
 
 
-def write_mpms3(path, points, with_sample=True, mass="10", noise=1e-4, seed=0, jump_after=None):
+def write_mpms3(path, points, with_sample=True, mass="10", noise=1e-4, seed=0, jump_after=None,
+                cell=0.0, shift=0.0):
     """
     Writes a MPMS3 raw file. points is a list of (temperature, field, moment). If
     jump_after is given, the voltage of all points up to this index is shifted by 5 V.
+    cell is the amplitude of a pressure cell, which is mounted with the sample at a height changed by shift.
+    Successive scans alternate between both directions if there is a cell.
     """
     rng = np.random.default_rng(seed)
     position = np.linspace(20, 54, 120)
@@ -46,12 +49,14 @@ def write_mpms3(path, points, with_sample=True, mass="10", noise=1e-4, seed=0, j
         lines.append(";low temp = {0} K;high temp = {0} K;avg. temp = {0} K;low field = {1} Oe;high field = {1} Oe;"
                      "drift = 0 V/s;slope = 0 V/mm;squid range = 1;given center = 37 mm;calculated center = 37 mm;"
                      "amp fixed = 0 V;amp free = 0 V".format(T, H))
-        voltage = background_voltage(position) + rng.normal(0, noise, position.size)
+        voltage = background_voltage(position - shift) + rng.normal(0, noise, position.size)
+        voltage += dipole(position, cell, 0, 0, 37 + shift)
         if with_sample:
-            voltage += dipole(position, -moment / MOMENT_FACTOR["MPMS3"], 0, 0, 37)
+            voltage += dipole(position, -moment / MOMENT_FACTOR["MPMS3"], 0, 0, 37 + shift)
         if jump_after is not None:
             voltage[:jump_after + 1] += 5
-        lines += [",{},{},{},{}".format(100 * i + j, z, v, v) for j, (z, v) in enumerate(zip(position, voltage))]
+        lines += [",{},{},{},{}".format(100 * i + j, z, v, v) for j, (z, v) in
+                  enumerate(list(zip(position, voltage))[::-1 if cell and i % 2 else 1])]
     path.write_text("\n".join(lines) + "\n")
     return path.as_posix()
 

@@ -14,6 +14,9 @@
   of the x- and y-offset were swapped.
 - **MPMS5 constants** are selected together with the device. Before, the MPMS3 constants stayed selected.
 
+- **Background files with `POS_SHIFT`:** the fixed center of the background fit is moved as well. The moments
+  of the subtracted signal are not affected.
+
 ### Fixed
 
 - A new background file which could not be read left the measurement in an unusable state.
@@ -48,6 +51,10 @@
 
 ### Added
 
+- *More > Set background shift* (MPMS3): moves the background before the subtraction, e.g. if a pressure cell was
+  mounted at a different height. A value can be suggested from the scans above 50 K. The shift belongs to one
+  measurement, and the raw files are not changed.
+- Exported files contain the shift as `BACKGROUND_SHIFT`. Their header is therefore one line longer.
 - Documentation of the complete code, tests, continuous integration, dependency lists and license.
 
 ### Removed

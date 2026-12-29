@@ -207,6 +207,53 @@ class Measurement():
         else:
             self.background_rdf : MPMS3RawDataFile | MPMSRawDataFile | None = None
             
+    @property
+    def background_shift(self) -> float:
+        '''
+        Returns the shift of the background scans.
+
+        Returns
+        -------
+        float
+            The value which is added to the positions of the background in mm.
+
+        '''
+        if self.background_rdf is None or self.device != "MPMS3":
+            return 0.0
+        return self.background_rdf.pos_shift
+    
+    def set_background_shift(self, shift : float, progress=None) -> None:
+        '''
+        Moves the background scans and repeats the subtraction and all fits. It corrects a
+        background, e.g. a pressure cell, which was mounted at a different height. The shift
+        belongs to this measurement only and is not written to the raw datafile.
+
+        Parameters
+        ----------
+        shift : float
+            The value which is added to the measured positions of the background in mm. It
+            replaces a previous shift.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
+
+        Raises
+        ------
+        ValueError
+            If there is no background or the device is not supported.
+
+        '''
+        if self.background_rdf is None or self.device != "MPMS3":
+            raise ValueError("A shift needs a background measured with the MPMS3.")
+        old_state = (self.background_rdf.pos_shift, self.datapoints, self.nr_not_matching_datapoints)
+        try:
+            self.background_rdf.set_pos_shift(shift)
+            self.__create_measurement_datapoints__(self.direct_mapping, progress)
+        except BaseException:
+            # also reached if the user cancels
+            old_shift, self.datapoints, self.nr_not_matching_datapoints = old_state
+            self.background_rdf.set_pos_shift(old_shift)
+            raise
+            
     def __set_constants__(self, constants_filename : str) -> None:
         '''
         Reads the constants from a file with one "NAME,value" pair per line.

@@ -164,9 +164,26 @@ class MPMS3RawDataFile():
         
         # optional entry in the header, which is added to all positions of the file (in mm)
         pos_shift_cache : float | None = get_info_element(info_buffer, "POS_SHIFT")
-        self.pos_shift : float = float(pos_shift_cache) if pos_shift_cache is not None else 0.0
+        self.set_pos_shift(float(pos_shift_cache) if pos_shift_cache is not None else 0.0)
+        
+    def set_pos_shift(self, new_pos_shift : float) -> None:
+        '''
+        Moves all scans. The raw datafile is not changed, because a background file is often
+        used for several measurements with different shifts.
+
+        Parameters
+        ----------
+        new_pos_shift : float
+            The value which is added to all measured positions in mm.
+
+        Returns
+        -------
+        None.
+
+        '''
+        self.pos_shift : float = new_pos_shift
         for d in self.datapoints:
-            d.pos_shift = self.pos_shift
+            d.pos_shift = new_pos_shift
         
     def print_sample_info(self) -> None:
         '''

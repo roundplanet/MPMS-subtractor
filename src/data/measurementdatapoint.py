@@ -194,7 +194,8 @@ class MeasurementDataPoint():
             perform_fitting(
                 self.background_rdp.raw_position,
                 self.background_rdp.raw_voltage,
-                self.background_rdp.given_center,
+                # the given center refers to the measured positions without the shift
+                self.background_rdp.given_center + self.background_rdp.pos_shift,
                 self.background_result
             )
             if self.sample_rdp is None:
