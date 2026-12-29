@@ -13,13 +13,12 @@ from PyQt6.QtWidgets import (QApplication, QDockWidget, QFrame, QHBoxLayout, QMa
 
 import numpy as np
 
-
 from .openmeasurementdialog import OpenMeasurementDialog
 from .openmeasurementfromscandialog import ConvertMeasurementFromScanDialog
 from .convert_he3_raw_data_dialog import ConvertHe3RawDataDialog
 from .filecollapsiblewidget import FileCollapsibleWidget
 from .myqmdisubwindow import MyQMdiSubWindow
-from .multipleplotdialog import MultiplePlotDialog
+from .comparedialog import CompareDialog
 from .datapointtable import DatapointTable
 from .scanspanel import ScansPanel
 from .settings import get_setting, set_setting
@@ -168,7 +167,7 @@ class MainWindow(QMainWindow):
         self.__add_panel_button__("measurements")
         self.toolbar.addSeparator()
         self.__add_action__("Open", 0xE8E5, self.open_measurement, "Open sample and background files", "Ctrl+O")
-        self.__add_action__("Compare", 0xE9D2, self.plot_multiple_measurement, "Show several measurements in one plot")
+        self.__add_action__("Compare", 0xE9D2, self.plot_multiple_measurement, "Show curves of one or several measurements in one plot")
         self.toolbar.addSeparator()
         self.__add_action__("Recover scans", 0xE777, self.convert_measurement_from_scan, "Recover datapoints: .scans.rw.dat to .rw.dat")
         self.__add_action__("Convert He3", 0xE9CA, self.convert_he3_raw_data, "Insert He3 temperatures into a .rw.dat file")
@@ -193,7 +192,8 @@ class MainWindow(QMainWindow):
         self.toolbar.addSeparator()
         self.__add_panel_button__("table")
         self.__add_panel_button__("scans")
-        self.toolbar_actions["Export"][0].setEnabled(False)
+        for name in ("Export", "Compare"):
+            self.toolbar_actions[name][0].setEnabled(False)
         
     def __create_arrow_keys__(self):
         '''
@@ -384,7 +384,7 @@ class MainWindow(QMainWindow):
         self._console.append("> Loaded {}: {} datapoints, {} without a matching background scan".format(
             measurement.name, len(measurement), measurement.nr_not_matching_datapoints))
         
-    def __add_plot__(self, measurements, collapsibles, index_maps, labels=None):
+    def __add_plot__(self, measurements, collapsibles, index_maps, labels=None, color_indices=None):
         '''
         Opens a plot window.
 
@@ -398,9 +398,11 @@ class MainWindow(QMainWindow):
             The indices of the plotted datapoints, None for all.
         labels : list[str] | None
             The legend entries.
+        color_indices : list[int | float] | None
+            The colours of the curves, by default the ones of the measurements.
 
         '''
-        sub = MyQMdiSubWindow(measurements, collapsibles, index_maps, labels)
+        sub = MyQMdiSubWindow(measurements, collapsibles, index_maps, labels, color_indices)
         sub.setWindowIcon(QApplication.windowIcon())
         sub.measurement_dataplot.datapoint_clicked.connect(self.select_datapoint)
         sub.measurement_dataplot.settings_changed.connect(self.update_panels)
@@ -441,7 +443,9 @@ class MainWindow(QMainWindow):
         '''
         self.current_measurement = measurement
         for sub in self.mdiArea.subWindowList():
-            if len(sub.measurement_dataplot.measurements) == 1 and sub.measurement_dataplot.measurements[0] is measurement:
+            plot = sub.measurement_dataplot
+            # not a comparison with only a part of the datapoints
+            if len(plot.measurements) == 1 and plot.measurements[0] is measurement and plot.index_maps[0] is None:
                 self.mdiArea.setActiveSubWindow(sub)
                 break
         else:
@@ -550,7 +554,8 @@ class MainWindow(QMainWindow):
         measurement = self.current_measurement
         for collapsible in self.__collapsibles__():
             collapsible.set_selected(collapsible.measurement is measurement)
-        self.toolbar_actions["Export"][0].setEnabled(measurement is not None)
+        for name in ("Export", "Compare"):
+            self.toolbar_actions[name][0].setEnabled(measurement is not None)
         # without any matching background scan there are no datapoints
         if measurement is not None and len(measurement) == 0:
             measurement = None
@@ -625,30 +630,19 @@ class MainWindow(QMainWindow):
         
     def plot_multiple_measurement(self):
         '''
-        Asks for several measurements and ranges and shows them in a common plot.
+        Asks for the curves to compare and shows them in a common plot.
         '''
-        dialog = MultiplePlotDialog(self.measurements)
-        if dialog.exec() and dialog.scroll_layout.count() > 0:
-            widget_measurements = []
-            widget_index_maps = []
-            widget_labels = []
-            widget_collapsibles = []
-            for index in range(dialog.scroll_layout.count()):
-                widget = dialog.scroll_layout.itemAt(index).widget()
-                measurement = widget.measurements[widget.measurement_cb.currentIndex()]
-                T = measurement.temperature
-                H = measurement.field
-                # only the datapoints inside of the chosen temperature and field range
-                index_map = np.argwhere((T >= widget.T_min_sb.value()) & (T <= widget.T_max_sb.value()) & \
-                                        (H >= widget.H_min_sb.value()) & (H <= widget.H_max_sb.value())).T[0]
-                widget_labels.append(widget.label_le.text())
-                for index in range(self._file_list.layout().count()):
-                    if measurement == self._file_list.layout().itemAt(index).widget().measurement:
-                        collapsible = self._file_list.layout().itemAt(index).widget()
-                widget_measurements.append(measurement)
-                widget_collapsibles.append(collapsible)
-                widget_index_maps.append(index_map)
-            self.__add_plot__(widget_measurements, widget_collapsibles, widget_index_maps, widget_labels)
+        collapsibles = {id(collapsible.measurement): collapsible for collapsible in self.__collapsibles__()}
+        dialog = CompareDialog(self.measurements, self.current_measurement,
+                               {key: collapsible.color_index for key, collapsible in collapsibles.items()}, self)
+        if dialog.exec():
+            entries = dialog.selected_entries()
+            measurements = [entry.measurement for entry in entries]
+            self.__add_plot__(measurements, [collapsibles[id(measurement)] for measurement in measurements],
+                              [entry.curve.indices for entry in entries], dialog.labels(), dialog.color_indices())
+            self.current_plot().copy_settings(dialog.preview)
+            self.current_plot().setFocus()
+        dialog.deleteLater()
                 
     def closeEvent(self, event):
         '''

@@ -22,7 +22,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
 from .datapointplotdialog import DatapointPlotDialog
-from .theme import theme, update_toolbar_icons
+from .theme import curve_color, theme, update_toolbar_icons
 
 def is_missing(value : str | float | None) -> bool:
     '''
@@ -249,13 +249,61 @@ class MeasurementDataplot(QWidget):
         artist = self.ax.scatter(x,
                                  1/y if self.inverse else y,
                                  label = label,
-                                 color = theme()["curves"][color_index % len(theme()["curves"])],
+                                 color = curve_color(color_index),
                                  picker = True)
         # needed to identify the datapoint after a click
         artist.measurement = measurement
         artist.in_legend = False
         artist.index_map = index_map
         self.figure_canvas.draw_idle()
+    
+    def set_curves(self, measurements, index_maps, labels, color_indices):
+        '''
+        Shows other curves in the same quantity. If a sample property is missing for it, the
+        moment is shown.
+
+        Parameters
+        ----------
+        measurements : list[Measurement]
+            The measurements to plot.
+        index_maps : list[np.ndarray | None]
+            The indices of the plotted datapoints.
+        labels : list[str]
+            The legend entries.
+        color_indices : list[int | float]
+            The colours for curve_color.
+
+        '''
+        mode = self.magnetisation_mode
+        self.measurements, self.index_maps = measurements, index_maps
+        self.labels, self.color_indices = labels, color_indices
+        self.magnetisation_mode = "moment"
+        self.moment_action.setChecked(True)
+        if mode != "moment":
+            # checks the sample properties
+            self.action_dic[mode].trigger()
+        if self.magnetisation_mode == "moment":
+            self.__replot__()
+    
+    def copy_settings(self, other):
+        '''
+        Shows the same quantity and axes as another plot.
+
+        Parameters
+        ----------
+        other : MeasurementDataplot
+            The plot with the wanted settings.
+
+        '''
+        for name in ("temperature_dependent", "center_mode", "magnetisation_mode", "inverse", "log_x", "log_y"):
+            setattr(self, name, getattr(other, name))
+        (self.moment_T_action if self.temperature_dependent else self.moment_H_action).setChecked(True)
+        (self.free_center_action if self.center_mode == "free" else self.fixed_center_action).setChecked(True)
+        self.action_dic[self.magnetisation_mode].setChecked(True)
+        for action, checked in ((self.inverse_action, self.inverse), (self.log_x_action, self.log_x),
+                                (self.log_y_action, self.log_y)):
+            action.setChecked(checked)
+        self.__replot__()
     
     def __replot__(self):
         '''

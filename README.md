@@ -58,6 +58,14 @@ To see messages in a console, double click `start.bat` instead, or run
 4. Click on a measurement in the panel on the left to change the background, to set density and molar mass
    (*More*), or to export.
 
+*Compare* splits the measurements into their single curves, e.g. M(T) at 100 Oe or M(H) at 2 K, and combines the
+ticked ones in a common plot:
+
+- *M(T)* and *M(H)* select the kind of the curves. The search shows only fitting curves, e.g. `100 Oe` of all files.
+- The legend entries are filled in automatically. Double click to rename them, drag them to change the order.
+- *Quantity and axes* selects e.g. the susceptibility or a logarithmic axis.
+- *Add own range* selects datapoints by temperature and field, if a curve is not recognised as wanted.
+
 The window has three panels around the plots. Each one can be hidden and shown again with the buttons at the
 left and right end of the toolbar:
 

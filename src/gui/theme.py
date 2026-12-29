@@ -3,7 +3,10 @@
 Appearance of the program: colours, fonts, style sheet and plot style of the light and the
 dark theme, and the symbols of the buttons.
 """
+import os
+
 import matplotlib as mpl
+import matplotlib.colors
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPalette, QPen, QPixmap
@@ -53,6 +56,13 @@ QSpinBox{{background:{panel};border:1px solid {line};border-radius:5px;padding:4
 QTableWidget{{border:1px solid {line};gridline-color:{line}}}
 QListWidget{{background:{window};border:none;border-right:1px solid {line};padding:8px}}
 QListWidget::item{{padding:8px 10px;border-radius:6px}} QListWidget::item:selected{{background:{hover};color:{accent}}}
+QTreeWidget,QListWidget#legend{{background:{panel};border:1px solid {line};border-radius:7px;padding:5px}}
+QTreeWidget::item{{padding:4px 0}} QListWidget#legend::item{{padding:4px 6px}}
+QTreeWidget::indicator,QCheckBox::indicator{{width:14px;height:14px;border:1px solid {muted};border-radius:4px;background:{panel}}}
+QTreeWidget::indicator:checked,QCheckBox::indicator:checked{{image:url("{tick}");background:{accent};border-color:{accent}}}
+QTreeWidget::indicator:indeterminate{{background:{muted}}} QCheckBox::indicator:disabled{{border-color:{line}}}
+QLineEdit{{background:{panel};border:1px solid {line};border-radius:5px;padding:4px 6px}} QLineEdit:focus{{border-color:{accent}}}
+QSplitter::handle{{background:{window}}}
 QStatusBar{{background:{panel};border-top:1px solid {line};color:{muted}}}
 """
 
@@ -115,6 +125,23 @@ def theme() -> dict:
     '''
     return THEMES[__current__]
 
+def curve_color(index : int | float) -> str:
+    '''
+    The colour of a curve in the current theme.
+
+    Parameters
+    ----------
+    index : int | float
+        The position of the colour in the theme, or a number from 0 to 1 with decimals for a
+        colour gradient, if there are more curves than colours.
+
+    '''
+    if isinstance(index, float):
+        # without the end which is hardly visible on the background
+        low, high = (0.25, 1) if __current__ == "dark" else (0, 0.85)
+        return mpl.colors.to_hex(mpl.colormaps["viridis"](low + (high - low) * index))
+    return theme()["curves"][index % len(theme()["curves"])]
+
 def apply_theme(app, name : str) -> None:
     '''
     Applies a theme to the application. Existing plots have to be updated separately.
@@ -147,7 +174,8 @@ def apply_theme(app, name : str) -> None:
     for r in (role.Text, role.WindowText, role.ButtonText):
         palette.setColor(QPalette.ColorGroup.Disabled, r, QColor(t["muted"]))
     app.setPalette(palette)
-    app.setStyleSheet(STYLE_SHEET.format(**t))
+    folder = os.path.dirname(os.path.abspath(__file__)).replace("\\", "/")
+    app.setStyleSheet(STYLE_SHEET.format(tick="{}/ui_files/tick_{}.svg".format(folder, __current__), **t))
     mpl.rcParams.update({
         "figure.facecolor": t["plot"], "axes.facecolor": t["plot"], "legend.facecolor": t["plot"],
         "axes.edgecolor": t["muted"], "axes.labelcolor": t["text"], "text.color": t["text"],

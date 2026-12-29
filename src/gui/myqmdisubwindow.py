@@ -26,7 +26,7 @@ class MyQMdiSubWindow(QMdiSubWindow):
 
     '''
     
-    def __init__(self, measurements, collapsibles, index_maps, labels=None):
+    def __init__(self, measurements, collapsibles, index_maps, labels=None, color_indices=None):
         '''
         Creates the plot.
 
@@ -40,15 +40,18 @@ class MyQMdiSubWindow(QMdiSubWindow):
             The indices of the plotted datapoints.
         labels : list[str] | None
             The legend entries.
+        color_indices : list[int | float] | None
+            The colours of the curves, by default the ones of the measurements.
 
         '''
         super().__init__()
         self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        # every measurement keeps its colour, unless one is shown several times
-        colors = [collapsible.color_index for collapsible in collapsibles]
-        self.measurement_dataplot = MeasurementDataplot(measurements, index_maps, labels,
-                                                        colors if len(set(colors)) == len(colors) else None)
-        if len(measurements) == 1:
+        if color_indices is None:
+            # every measurement keeps its colour, unless one is shown several times
+            colors = [collapsible.color_index for collapsible in collapsibles]
+            color_indices = colors if len(set(colors)) == len(colors) else None
+        self.measurement_dataplot = MeasurementDataplot(measurements, index_maps, labels, color_indices)
+        if len(measurements) == 1 and index_maps[0] is None:
             self.setWindowTitle(measurements[0].sample_rdf.filename.split("/")[-1])
         else:
             self.setWindowTitle("Comparison")

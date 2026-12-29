@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QMenu, QHBoxL
 from PyQt6 import QtCore
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
-from .theme import ElidedLabel, text_label, theme
+from .theme import ElidedLabel, curve_color, text_label
 
 class FileCollapsibleWidget(QFrame):
     '''
@@ -120,8 +120,7 @@ class FileCollapsibleWidget(QFrame):
         '''
         Shows the dot in the colour of the measurement in the current theme.
         '''
-        colors = theme()["curves"]
-        self.color_lb.setStyleSheet("color:" + colors[self.color_index % len(colors)])
+        self.color_lb.setStyleSheet("color:" + curve_color(self.color_index))
         
     def set_selected(self, selected):
         '''

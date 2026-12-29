@@ -207,16 +207,6 @@ def test_he3_conversion(app, tmp_path):
     assert [d.temperature for d in MPMS3RawDataFile(str(out))] == [0.5, 0.7]
 
 
-def test_multiple_plot_dialog_needs_a_measurement(window, mpms3_files):
-    from src.gui.multipleplotdialog import MultiplePlotDialog
-    assert not MultiplePlotDialog(window.measurements).add_pb.isEnabled()
-    add(window, *mpms3_files)
-    dialog = MultiplePlotDialog(window.measurements)
-    dialog.add_pb.click()
-    dialog.update_pb.click()
-    assert len(dialog.ax.collections) == 1
-
-
 def test_mpms5_datapoint_information(window, tmp_path):
     collapsible, plot = add(window, write_mpms5(tmp_path / "a.dc.raw", POINTS), device="MPMS")
     dialog = open_datapoint(plot, collapsible.measurement)

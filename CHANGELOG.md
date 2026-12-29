@@ -35,6 +35,8 @@
   colour. The measurements, the scans of the selected datapoint and a table of all datapoints are panels
   which can be hidden. Light and dark theme, selected in the new settings window.
 - Menu *Windows*: *minimize* and *cascade* were removed, *tile* is now *Plots > Side by side*.
+- New window *Compare*: the M(T) and M(H) curves inside of the measurements are recognised automatically and only
+  have to be ticked. Typing the limits is still possible with *Add own range*.
 - The background file is shown for each measurement.
 - The arrow keys change the selected datapoint.
 - PyQt6 6.8 or newer is required.
