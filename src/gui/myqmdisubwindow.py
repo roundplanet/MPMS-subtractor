@@ -59,7 +59,7 @@ class MyQMdiSubWindow(QMdiSubWindow):
     def update_theme(self):
         '''
         Sets the colours of the title bar and the frame, which are only visible if the plots
-        are side by side. The buttons of the title bar are always black.
+        are side by side. The active window is coloured by the ProgramStyle.
         '''
         palette = QApplication.palette()
         self.measurement_dataplot.setPalette(palette)

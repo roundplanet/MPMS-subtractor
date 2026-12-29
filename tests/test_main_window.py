@@ -162,3 +162,30 @@ def test_number_format_is_kept_after_a_change(window, two_measurements):
     plot.log_y_action.trigger()
     plot.log_y_action.trigger()
     assert plot.ax.yaxis.get_major_formatter()(1e-4) == "1.00e\u221204"
+
+
+def test_background_button_fits_into_the_narrowest_panel(app, window, mpms3_files):
+    for background, texts in ((None, ("Background: none", "Add background\u2026")),
+                              (mpms3_files[1], ("Background: background.rw.dat", "Change background\u2026"))):
+        window.add_measurement(mpms3_files[0], background, CONSTANTS["MPMS3"], "MPMS3")
+        card = window.__collapsibles__()[-1]
+        assert (card.background_lb.full_text, card.change_bg_pb.text()) == texts
+        window.panel_sizes["measurements"] = 1
+        window.__restore_panel_sizes__()
+        pump(app)
+        for button in (card.change_bg_pb, card.more_pb, card.export_pb):
+            assert button.width() >= button.sizeHint().width()
+
+
+def test_active_title_bar_is_drawn_in_one_colour(app, window, two_measurements):
+    from src.gui.theme import THEMES
+    window.tile_all_mdi_subwindows()
+    pump(app)
+    sub = window.mdiArea.activeSubWindow()
+    for name in THEMES:
+        window.set_theme(name)
+        pump(app)
+        image = sub.grab().toImage()
+        # the original would draw white text and use the accent colour
+        row = [image.pixelColor(x, 12) for x in range(40, sub.width() - 80)]
+        assert not any(min(color.red(), color.green(), color.blue()) > 250 for color in row)

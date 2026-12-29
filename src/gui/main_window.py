@@ -20,7 +20,6 @@ from .convert_he3_raw_data_dialog import ConvertHe3RawDataDialog
 from .filecollapsiblewidget import FileCollapsibleWidget
 from .myqmdisubwindow import MyQMdiSubWindow
 from .multipleplotdialog import MultiplePlotDialog
-from .constantsdialog import ConstantsDialog
 from .datapointtable import DatapointTable
 from .scanspanel import ScansPanel
 from .settings import get_setting, set_setting
@@ -109,6 +108,8 @@ class MainWindow(QMainWindow):
         scroll_area.setWidgetResizable(True)
         scroll_area.setWidget(self._file_list)
         scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        # narrower entries would cut off their buttons
+        scroll_area.setMinimumWidth(260)
         
         self.scans_panel = ScansPanel()
         self.scans_panel.step_clicked.connect(self.step_datapoint)
@@ -184,7 +185,6 @@ class MainWindow(QMainWindow):
         spacer.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         spacer.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         self.toolbar.addWidget(spacer)
-        self.__add_action__("Constants", 0xE8EF, self.show_constants, "Show the constants of the MPMS3")
         self.__add_action__("Settings", 0xE713, self.show_settings, "Change the appearance", "Ctrl+,")
         self.toolbar.addSeparator()
         self.__add_panel_button__("table")
@@ -655,12 +655,6 @@ class MainWindow(QMainWindow):
         for sub in self.mdiArea.subWindowList():
             sub.showNormal()
         self.mdiArea.tileSubWindows()
-        
-    def show_constants(self):
-        '''
-        Shows the constants of the MPMS3.
-        '''
-        ConstantsDialog().exec()
         
 if __name__ == "__main__":
     import sys

@@ -11,11 +11,11 @@ import os
 import numpy as np
 
 from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QMenu, QHBoxLayout, QVBoxLayout, QGridLayout,
-                             QSizePolicy, QMessageBox, QFileDialog, QInputDialog)
+                             QMessageBox, QFileDialog, QInputDialog)
 from PyQt6 import QtCore
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
-from .theme import text_label, theme
+from .theme import ElidedLabel, text_label, theme
 
 class FileCollapsibleWidget(QFrame):
     '''
@@ -64,10 +64,10 @@ class FileCollapsibleWidget(QFrame):
         title = QHBoxLayout()
         self.color_lb = QLabel("\u25cf")
         title.addWidget(self.color_lb)
-        self.name_lb = text_label(measurement.name, bold=True)
-        # long names must not make the panel wider, the complete name is shown by the mouse
-        self.name_lb.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
-        self.name_lb.setToolTip(measurement.sample_rdf.filename)
+        self.name_lb = ElidedLabel(measurement.name)
+        font = self.name_lb.font()
+        font.setBold(True)
+        self.name_lb.setFont(font)
         title.addWidget(self.name_lb, 1)
         layout.addLayout(title)
         self.range_lb = text_label("", "muted")
@@ -76,12 +76,16 @@ class FileCollapsibleWidget(QFrame):
         self.corrections_lb = text_label("", "muted")
         self.corrections_lb.setWordWrap(True)
         layout.addWidget(self.corrections_lb)
+        self.background_lb = ElidedLabel("", "muted")
+        layout.addWidget(self.background_lb)
         
         self.button_widget = QWidget()
-        buttons = QHBoxLayout(self.button_widget)
+        buttons = QGridLayout(self.button_widget)
         buttons.setContentsMargins(0, 6, 0, 0)
-        self.change_bg_pb = QPushButton("Background\u2026")
+        # the button has its own row, so that its text always fits
+        self.change_bg_pb = QPushButton()
         self.change_bg_pb.clicked.connect(self.__change_bg__)
+        buttons.addWidget(self.change_bg_pb, 0, 0, 1, 2)
         self.more_pb = QPushButton("More")
         menu = QMenu(self)
         menu.addAction("Set density\u2026").triggered.connect(self.__set_density__)
@@ -96,8 +100,8 @@ class FileCollapsibleWidget(QFrame):
         self.export_pb = QPushButton("Export")
         self.export_pb.setObjectName("primary")
         self.export_pb.clicked.connect(self.__export_measurement__)
-        for button in (self.change_bg_pb, self.more_pb, self.export_pb):
-            buttons.addWidget(button)
+        buttons.addWidget(self.more_pb, 1, 0)
+        buttons.addWidget(self.export_pb, 1, 1)
         layout.addWidget(self.button_widget)
         
         self.context_widget = QWidget()
@@ -180,6 +184,9 @@ class FileCollapsibleWidget(QFrame):
         self.range_lb.setText("   ".join(parts))
         self.corrections_lb.setText("{} jump corrections   {} unmatched".format(self.measurement.nr_jump_corrected_datapoints,
                                                                                self.measurement.nr_not_matching_datapoints))
+        background = self.measurement.background_rdf
+        self.background_lb.set_full_text("Background: " + ("none" if background is None else background.filename.split("/")[-1]))
+        self.change_bg_pb.setText("Add background\u2026" if background is None else "Change background\u2026")
         self.insert_one_row("title", self.measurement.sample_rdf.title)
         self.insert_one_row("number of datapoints", str(len(self.measurement.sample_rdf)))
         self.insert_one_row("jump corrections", str(self.measurement.nr_jump_corrected_datapoints))

@@ -7,18 +7,19 @@ import matplotlib as mpl
 
 from PyQt6.QtCore import QPointF, QRectF, Qt
 from PyQt6.QtGui import QColor, QFont, QIcon, QPainter, QPainterPath, QPalette, QPen, QPixmap
-from PyQt6.QtWidgets import QLabel
+from PyQt6.QtWidgets import QLabel, QProxyStyle, QSizePolicy, QStyle
 
 # window: background of the window, panel: background of lists and buttons, plot: background of the plots
+# title, active_title: title bars of the plots side by side; their buttons are always black
 # curves: one colour per measurement
 # scans and fits: sample, background and sample without background
 THEMES : dict[str, dict] = {
     "light": dict(window="#f3f5f8", panel="#ffffff", line="#dde3ea", text="#1c2733", muted="#5c6b7f",
-                  accent="#1f5fae", on_accent="#ffffff", hover="#e8f0fa", plot="#ffffff", title="#dde3ea",
+                  accent="#1f5fae", on_accent="#ffffff", hover="#e8f0fa", plot="#ffffff", title="#dde3ea", active_title="#a9c8ec",
                   curves=["#1f5fae", "#e07a1f", "#2a9d6f", "#8e4bb8", "#c23b4a", "#7a6a58", "#2aa5c0", "#8a9a1f"],
                   scans=["#7fb0e6", "#f3b98a", "#9aa7b5"], fits=["#1f5fae", "#c4600f", "#1c2733"]),
     "dark": dict(window="#171b22", panel="#1f252e", line="#343d4a", text="#e3e8ef", muted="#93a1b3",
-                 accent="#4cc2e0", on_accent="#10151b", hover="#2a333f", plot="#1f252e", title="#5b6879",
+                 accent="#4cc2e0", on_accent="#10151b", hover="#2a333f", plot="#1f252e", title="#5b6879", active_title="#4cc2e0",
                  curves=["#4cc2e0", "#f5b041", "#7ddc8a", "#e58ac0", "#ff8b7b", "#c5b39a", "#8fa8ff", "#d9e06a"],
                  scans=["#4cc2e0", "#f5b041", "#8d9bb0"], fits=["#b5eaf7", "#ffe0a3", "#ffffff"]),
 }
@@ -56,6 +57,57 @@ QStatusBar{{background:{panel};border-top:1px solid {line};color:{muted}}}
 """
 
 __current__ : str = DEFAULT_THEME
+__style__ = None
+
+class ProgramStyle(QProxyStyle):
+    '''
+    The style "Fusion" with a sharp title of the active plot window. The original draws this
+    title twice with a small shift, which looks blurred.
+    '''
+
+    def __init__(self) -> None:
+        super().__init__("Fusion")
+
+    def drawComplexControl(self, control, option, painter, widget=None) -> None:
+        '''
+        Draws the title bar of the active window like the others, but in its own colours.
+        '''
+        active = QStyle.StateFlag.State_Active.value
+        if control == QStyle.ComplexControl.CC_TitleBar and option.titleBarState & active:
+            option.titleBarState &= ~active
+            palette = QPalette(option.palette)
+            palette.setColor(QPalette.ColorRole.Window, QColor(theme()["active_title"]))
+            palette.setColor(QPalette.ColorRole.Text, QColor("#10151b"))
+            palette.setColor(QPalette.ColorRole.WindowText, QColor("#10151b"))
+            option.palette = palette
+        super().drawComplexControl(control, option, painter, widget)
+
+class ElidedLabel(QLabel):
+    '''
+    A label which shortens its text in the middle if there is not enough space. The complete
+    text is shown by the mouse.
+    '''
+
+    def __init__(self, text : str = "", name : str = "") -> None:
+        super().__init__()
+        self.setObjectName(name)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
+        self.set_full_text(text)
+
+    def set_full_text(self, text : str) -> None:
+        '''
+        Changes the text.
+        '''
+        self.full_text = text
+        self.setToolTip(text)
+        self.__shorten__()
+
+    def __shorten__(self) -> None:
+        self.setText(self.fontMetrics().elidedText(self.full_text, Qt.TextElideMode.ElideMiddle, self.width()))
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self.__shorten__()
 
 def theme() -> dict:
     '''
@@ -76,12 +128,14 @@ def apply_theme(app, name : str) -> None:
         by the default.
 
     '''
-    global __current__
+    global __current__, __style__
     __current__ = name if name in THEMES else DEFAULT_THEME
     t = theme()
     # also changes the title bar of the window
     app.styleHints().setColorScheme(Qt.ColorScheme.Dark if __current__ == "dark" else Qt.ColorScheme.Light)
-    app.setStyle("Fusion")
+    if __style__ is None:
+        __style__ = ProgramStyle()
+        app.setStyle(__style__)
     app.setFont(QFont("Segoe UI", 10))
     palette = QPalette()
     role = QPalette.ColorRole

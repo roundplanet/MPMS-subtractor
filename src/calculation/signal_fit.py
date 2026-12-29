@@ -9,8 +9,6 @@ Created on Mon May 12 13:55:18 2025
 import numpy as np
 from scipy.optimize import curve_fit
 
-#from ..constants import COIL_RADIUS, COIL_DISTANCE, SYSTEM_CALIBRATION, DC_CALIBRATION_FACTOR
-
 def gradiometer_function(COIL_RADIUS : float, COIL_DISTANCE : float) -> callable:
     '''
     Creates the response function of a second order gradiometer with a free center.
