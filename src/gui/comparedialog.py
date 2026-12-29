@@ -285,6 +285,8 @@ class CompareDialog(QDialog):
         # the kind of the curves already selects the axis
         self.preview.moment_T_action.setVisible(False)
         self.preview.moment_H_action.setVisible(False)
+        # changes the measurement itself, which is only possible in the finished plot
+        self.preview.shift_actions.set_visible(False)
         self.quantity_pb = QPushButton("Quantity and axes")
         self.quantity_pb.setAutoDefault(False)
         self.quantity_pb.setMenu(self.preview.popMenu)

@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     
 import numpy as np
 
+from ..calculation import estimate_background_shift
 from .mpms3rawdatafile import MPMS3RawDataFile
 from .mpmsrawdatafile import MPMSRawDataFile    
 from .measurementdatapointcontainer import MeasurementDataPointContainer
@@ -91,6 +92,16 @@ class Measurement():
         The raw datafile of the background measurement.
     datapoints : MeasurementDataPointContainer
         The container of all measurement datapoints.
+    scan_pairs : list[tuple[RawDataPoint, RawDataPoint]]
+        All sample scans with their background scans.
+    results : dict[float, MeasurementDataPointContainer]
+        The already calculated datapoints for the shifts of the background.
+    original_shift : float
+        The shift given in the background file in mm, usually 0.
+    background_shift : float
+        The shift of the corrected results in mm, by default the suggested one.
+    shift_estimate : BackgroundShift | None
+        The estimated shift, None without suitable scans.
     
     nr_not_matching_datapoints : int
         The number of sample datapoints which don't have a matching background datapoint.
@@ -152,6 +163,7 @@ class Measurement():
         
         self.device : str = device
         self.direct_mapping : bool = direct_mapping
+        self.datapoints : MeasurementDataPointContainer | None = None
         self.__set_sample_rdf__(sample_filename, progress)
         self.__set_background_rdf__(background_filename, progress)
         self.__set_constants__(constants_filename)
@@ -208,25 +220,62 @@ class Measurement():
             self.background_rdf : MPMS3RawDataFile | MPMSRawDataFile | None = None
             
     @property
-    def background_shift(self) -> float:
+    def can_be_shifted(self) -> bool:
         '''
-        Returns the shift of the background scans.
+        If the measurement has a background which can be moved.
+        '''
+        return self.device == "MPMS3" and self.sample_rdf is not None and self.background_rdf is not None
+    
+    @property
+    def active_shift(self) -> float:
+        '''
+        The shift of the background in mm which is contained in the current results.
+        '''
+        return self.background_rdf.pos_shift if self.can_be_shifted else 0.0
+    
+    @property
+    def has_shift(self) -> bool:
+        '''
+        If the corrected results are different from the original ones.
+        '''
+        return self.background_shift != self.original_shift
+    
+    @property
+    def suggested_shift(self) -> float:
+        '''
+        The suggested shift in mm, or the one of the file if no correction is recommended.
+        '''
+        if self.shift_estimate is not None and self.shift_estimate.recommended:
+            return self.shift_estimate.shift
+        return self.original_shift
+    
+    def change_background(self, background_filename : str, progress=None) -> None:
+        '''
+        Replaces the background and repeats the complete calculation with the shift suggested
+        for the new background. After an error or a cancellation nothing is changed.
 
-        Returns
-        -------
-        float
-            The value which is added to the positions of the background in mm.
+        Parameters
+        ----------
+        background_filename : str
+            The filename of the raw datafile of the background.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
 
         '''
-        if self.background_rdf is None or self.device != "MPMS3":
-            return 0.0
-        return self.background_rdf.pos_shift
+        old_state = dict(self.__dict__)
+        try:
+            self.__set_background_rdf__(background_filename, progress)
+            self.__create_measurement_datapoints__(self.direct_mapping, progress)
+        except BaseException:
+            self.__dict__.update(old_state)
+            raise
     
     def set_background_shift(self, shift : float, progress=None) -> None:
         '''
-        Moves the background scans and repeats the subtraction and all fits. It corrects a
-        background, e.g. a pressure cell, which was mounted at a different height. The shift
-        belongs to this measurement only and is not written to the raw datafile.
+        Moves the background scans and shows the corrected results. It corrects a background,
+        e.g. a pressure cell, which was mounted at a different height. The shift belongs to
+        this measurement only and is not written to the raw datafile. After an error or a
+        cancellation nothing is changed.
 
         Parameters
         ----------
@@ -242,17 +291,53 @@ class Measurement():
             If there is no background or the device is not supported.
 
         '''
-        if self.background_rdf is None or self.device != "MPMS3":
+        if not self.can_be_shifted:
             raise ValueError("A shift needs a background measured with the MPMS3.")
-        old_state = (self.background_rdf.pos_shift, self.datapoints, self.nr_not_matching_datapoints)
-        try:
+        self.__use_shift__(shift, progress)
+        self.background_shift : float = shift
+        # results of earlier shifts are not needed anymore
+        self.results = {key: value for key, value in self.results.items() if key in (shift, self.original_shift)}
+        
+    def show_background_shift(self, applied : bool, progress=None) -> None:
+        '''
+        Switches between the corrected and the original results. Each one is only calculated
+        once.
+
+        Parameters
+        ----------
+        applied : bool
+            True for the results with the shift, False for the original ones.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
+
+        '''
+        self.__use_shift__(self.background_shift if applied else self.original_shift, progress)
+        
+    def __use_shift__(self, shift : float, progress=None) -> None:
+        '''
+        Makes the results with a shift the current ones and calculates them if needed.
+        '''
+        if shift not in self.results:
+            old_shift = self.active_shift
+            # the fits of the sample scans do not depend on the background
+            sample_results = {id(datapoint.sample_rdp): datapoint.sample_result for datapoint in self.datapoints or []}
+            try:
+                if self.can_be_shifted:
+                    self.background_rdf.set_pos_shift(shift)
+                datapoints : MeasurementDataPointContainer = MeasurementDataPointContainer()
+                for index, (sample, background) in enumerate(self.scan_pairs):
+                    if progress is not None:
+                        progress("Fitting datapoint {} of {}".format(index + 1, len(self.scan_pairs)), index / len(self.scan_pairs))
+                    datapoints.add(sample, background, self.constants, sample_results.get(id(sample)))
+            except BaseException:
+                # also reached if the user cancels
+                if self.can_be_shifted:
+                    self.background_rdf.set_pos_shift(old_shift)
+                raise
+            self.results[shift] = datapoints
+        if self.can_be_shifted:
             self.background_rdf.set_pos_shift(shift)
-            self.__create_measurement_datapoints__(self.direct_mapping, progress)
-        except BaseException:
-            # also reached if the user cancels
-            old_shift, self.datapoints, self.nr_not_matching_datapoints = old_state
-            self.background_rdf.set_pos_shift(old_shift)
-            raise
+        self.datapoints : MeasurementDataPointContainer = self.results[shift]
             
     def __set_constants__(self, constants_filename : str) -> None:
         '''
@@ -273,7 +358,8 @@ class Measurement():
         
     def __create_measurement_datapoints__(self, direct_mapping : bool, progress=None) -> None:
         '''
-        Creates all measurement datapoints according to the mapping option.
+        Matches the scans and creates all measurement datapoints. The suggested shift of the
+        background is applied.
 
         Parameters
         ----------
@@ -283,54 +369,57 @@ class Measurement():
         progress : callable | None
             Called with a description and the progress from 0 to 1.
 
-        Raises
-        ------
-        err
-            If a measurement datapoint can't be created.
-
         Returns
         -------
         None.
 
         '''
-        def report(rdf):
-            '''
-            Iterates over the scans of a file and reports the progress. Most of the time is
-            needed for the fits.
-            '''
-            for index, scan in enumerate(rdf):
-                if progress is not None:
-                    progress("Fitting datapoint {} of {}".format(index + 1, len(rdf)), 0.2 + 0.8 * index / len(rdf))
-                yield scan
-                
-        self.datapoints : MeasurementDataPointContainer = MeasurementDataPointContainer()
+        self.__match_scans__(direct_mapping, part_of_progress(progress, 0.2, 0.3))
+        self.results : dict[float, MeasurementDataPointContainer] = {}
+        self.original_shift : float = self.background_rdf.file_pos_shift if self.can_be_shifted else 0.0
+        self.shift_estimate = estimate_background_shift(self.scan_pairs, self.constants) if self.can_be_shifted else None
+        self.background_shift : float = self.suggested_shift
+        self.__use_shift__(self.background_shift, part_of_progress(progress, 0.3, 1))
+        
+    def __match_scans__(self, direct_mapping : bool, progress=None) -> None:
+        '''
+        Finds the background scan of every sample scan.
+
+        Parameters
+        ----------
+        direct_mapping : bool
+            If the scans are matched by their order, otherwise by temperature, field and scan
+            direction.
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
+
+        '''
+        self.scan_pairs : list[tuple[AbstractRawDataPoint | None, AbstractRawDataPoint | None]] = []
         self.nr_not_matching_datapoints : int = 0
         if direct_mapping:
             if (self.sample_rdf is not None) and (self.background_rdf is not None):
                 # zip stops at the shorter file, the remaining sample scans have no partner
                 self.nr_not_matching_datapoints += max(0, len(self.sample_rdf) - len(self.background_rdf))
-                for s, b in zip(report(self.sample_rdf), self.background_rdf):
-                    try:
-                        # tolerances: 0.25 K and 2 Oe
-                        if abs(s.temperature - b.temperature) > 0.25 or abs(s.field - b.field) > 2:
-                            #print(abs(s.temperature - b.temperature), abs(s.field - b.field))
-                            self.nr_not_matching_datapoints += 1
-                        else:
-                            self.datapoints.add(s, b, self.constants)
-                    except ValueError as err:
-                        raise err
+                for s, b in zip(self.sample_rdf, self.background_rdf):
+                    # tolerances: 0.25 K and 2 Oe
+                    if abs(s.temperature - b.temperature) > 0.25 or abs(s.field - b.field) > 2:
+                        self.nr_not_matching_datapoints += 1
+                    else:
+                        self.scan_pairs.append((s, b))
             elif self.sample_rdf is not None:
-                for s in report(self.sample_rdf):
-                    self.datapoints.add(s, None, self.constants)
+                for s in self.sample_rdf:
+                    self.scan_pairs.append((s, None))
             else:
-                for b in report(self.background_rdf):
-                    self.datapoints.add(None, b, self.constants)
+                for b in self.background_rdf:
+                    self.scan_pairs.append((None, b))
         else:
             if (self.sample_rdf is not None) and (self.background_rdf is not None):
                 # maximal allowed deviations in K and Oe
                 max_temp_diff = 0.25
                 max_field_diff = 2
-                for s in report(self.sample_rdf):
+                for index, s in enumerate(self.sample_rdf):
+                    if progress is not None:
+                        progress("Matching scan {} of {}".format(index + 1, len(self.sample_rdf)), index / len(self.sample_rdf))
                     bg = None
                     for b in self.background_rdf:
                         if abs(b.temperature - s.temperature) < max_temp_diff and abs(b.field - s.field) < max_field_diff and b.scan_direction == s.scan_direction:
@@ -348,13 +437,12 @@ class Measurement():
                                 if sum_2 < sum_1:
                                     bg = b
                     if bg is None:
-                        #print(s.temperature, s.field)
                         self.nr_not_matching_datapoints += 1
                     else:
-                        self.datapoints.add(s, bg, self.constants)
+                        self.scan_pairs.append((s, bg))
             else:
-                for s in report(self.sample_rdf):
-                    self.datapoints.add(s, None, self.constants)
+                for s in self.sample_rdf:
+                    self.scan_pairs.append((s, None))
                     
     def datapoint_subset(self, index_map : np.ndarray) -> list[MeasurementDataPoint]:
         '''

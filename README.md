@@ -58,8 +58,10 @@ To see messages in a console, double click `start.bat` instead, or run
 4. Click on a measurement in the panel on the left to change the background, to set density and molar mass
    (*More*), or to export.
 5. If the background, e.g. a pressure cell, was mounted at a different height than the sample measurement, the
-   subtracted signal is not symmetric. *More > Set background shift* corrects this for the MPMS3. *Suggest*
-   finds the shift with the best dipole fit of the scans above 50 K. Use the moment with the free center then.
+   subtracted signal is not symmetric. For the MPMS3, the shift with the best dipole fit of the scans above 50 K
+   is applied automatically if it clearly improves the fit. It can be changed in the panel on the right.
+   Right click on the plot to switch between *no shift* (original data) and *shift applied* (corrected data).
+   The export contains the shown results. Use the moment with the free center for shifted backgrounds.
 
 *Compare* splits the measurements into their single curves, e.g. M(T) at 100 Oe or M(H) at 2 K, and combines the
 ticked ones in a common plot:

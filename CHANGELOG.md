@@ -14,6 +14,9 @@
   of the x- and y-offset were swapped.
 - **MPMS5 constants** are selected together with the device. Before, the MPMS3 constants stayed selected.
 
+- **Shift of the background (MPMS3):** if the scans above 50 K show that the background was measured at a different
+  height, it is moved before the subtraction. The original results are shown with *no shift* in the menu of the
+  plot. Measurements without a clear displacement are not changed.
 - **Background files with `POS_SHIFT`:** the fixed center of the background fit is moved as well. The moments
   of the subtracted signal are not affected.
 
@@ -51,10 +54,10 @@
 
 ### Added
 
-- *More > Set background shift* (MPMS3): moves the background before the subtraction, e.g. if a pressure cell was
-  mounted at a different height. A value can be suggested from the scans above 50 K. The shift belongs to one
-  measurement, and the raw files are not changed.
-- Exported files contain the shift as `BACKGROUND_SHIFT`. Their header is therefore one line longer.
+- The shift of the background, e.g. of a pressure cell mounted at a different height, can be changed in the panel
+  on the right. It belongs to one measurement, and the raw files are not changed.
+- A right click on a plot switches between *no shift* (original data) and *shift applied* (corrected data).
+- Exported files contain the shift of the exported results as `BACKGROUND_SHIFT`. Their header is therefore one line longer.
 - Documentation of the complete code, tests, continuous integration, dependency lists and license.
 
 ### Removed

@@ -58,7 +58,8 @@ class MeasurementDataPoint():
     def __init__(self, 
                  sample_rdp : AbstractRawDataPoint | None = None,
                  background_rdp : AbstractRawDataPoint | None = None,
-                 constants : dict[str, float] = None
+                 constants : dict[str, float] = None,
+                 sample_result : dict | None = None
         ) -> None:
         '''
         Stores the scans and directly performs all fits.
@@ -71,6 +72,8 @@ class MeasurementDataPoint():
             The scan without the sample.
         constants : dict[str, float]
             The coil geometry and the calibration factors.
+        sample_result : dict | None
+            The result of a previous fit of the same sample scan, None to fit it.
 
         Raises
         ----------
@@ -123,9 +126,9 @@ class MeasurementDataPoint():
             "fit_fixed_ctr_err" : None,
             }
         
-        self.__calculate_moments__()
+        self.__calculate_moments__(sample_result)
         
-    def __calculate_moments__(self):
+    def __calculate_moments__(self, sample_result : dict | None = None):
         '''
         Calculates the moments of the sample and datapoint and, if given, from the 
         background as well.
@@ -181,12 +184,15 @@ class MeasurementDataPoint():
             #    self.fitting_was_possible = False
         
         if self.sample_rdp is not None:
-            perform_fitting(
-                self.sample_rdp.raw_position,
-                self.sample_rdp.raw_voltage,
-                self.sample_rdp.given_center,
-                self.sample_result
-            )
+            if sample_result is not None:
+                self.sample_result : dict = sample_result
+            else:
+                perform_fitting(
+                    self.sample_rdp.raw_position,
+                    self.sample_rdp.raw_voltage,
+                    self.sample_rdp.given_center,
+                    self.sample_result
+                )
             if self.background_rdp is None:
                 # without a background the sample itself is the result
                 self.datapoint_result : dict = self.sample_result.copy()

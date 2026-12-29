@@ -22,6 +22,7 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
 from .datapointplotdialog import DatapointPlotDialog
+from .shiftactions import ShiftActions
 from .theme import curve_color, theme, update_toolbar_icons
 
 def is_missing(value : str | float | None) -> bool:
@@ -116,10 +117,13 @@ class MeasurementDataplot(QWidget):
         The user selected a datapoint, given by its measurement and its number.
     settings_changed : pyqtSignal
         Another quantity, axis or fit center is shown.
+    shift_toggled : pyqtSignal
+        The results with (True) or without (False) the shift of the background are wanted.
 
     '''
     datapoint_clicked = pyqtSignal(object, int)
     settings_changed = pyqtSignal()
+    shift_toggled = pyqtSignal(bool)
     
     def __init__(self, measurements : list[Measurement], index_maps : list[np.ndarray | None],
                  labels : list[str] = None, color_indices : list[int] | None = None):
@@ -540,6 +544,11 @@ class MeasurementDataplot(QWidget):
         action_group = QActionGroup(self)
         action_group.addAction(self.free_center_action)
         action_group.addAction(self.fixed_center_action)
+        
+        self.popMenu.addSeparator()
+        
+        self.shift_actions = ShiftActions(self.popMenu, lambda: self.measurements)
+        self.shift_actions.toggled.connect(self.shift_toggled)
         
         self.popMenu.addSeparator()
         

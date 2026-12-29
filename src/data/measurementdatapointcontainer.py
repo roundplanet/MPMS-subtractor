@@ -34,7 +34,8 @@ class MeasurementDataPointContainer():
         '''
         self.container : list[MeasurementDataPoint] = []
         
-    def add(self, sample_rdp : AbstractRawDataPoint, background_rdp : AbstractRawDataPoint, constants : dict[str, float]) -> None:
+    def add(self, sample_rdp : AbstractRawDataPoint, background_rdp : AbstractRawDataPoint, constants : dict[str, float],
+            sample_result : dict | None = None) -> None:
         '''
         Creates a new MeasurementDataPoint and adds it to the container, if fitting
         is possible.
@@ -45,6 +46,8 @@ class MeasurementDataPointContainer():
             The raw datapoint of the sample.
         background_rdp : RawDataPoint
             The raw datapoint of the background.
+        sample_result : dict | None
+            The result of a previous fit of the same sample scan.
 
         Returns
         -------
@@ -52,7 +55,7 @@ class MeasurementDataPointContainer():
 
         '''
         try:
-            self.container.append(MeasurementDataPoint(sample_rdp, background_rdp, constants))
+            self.container.append(MeasurementDataPoint(sample_rdp, background_rdp, constants, sample_result))
         # curve_fit did not converge, the datapoint is left out
         except RuntimeError:
             print("fitting not possible")

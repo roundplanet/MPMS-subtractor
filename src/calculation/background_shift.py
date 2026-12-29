@@ -9,7 +9,7 @@ best shift is the one with the smallest misfit of the dipole fit.
 from __future__ import annotations
 from typing import NamedTuple, TYPE_CHECKING
 if TYPE_CHECKING:
-    from ..data import AbstractRawDataPoint, MeasurementDataPoint
+    from ..data import AbstractRawDataPoint
 
 import numpy as np
 
@@ -120,14 +120,15 @@ def fit_background_shift(sample_rdp : AbstractRawDataPoint, background_rdp : Abs
     best = np.argmin(misfits)
     return float(shifts[best]), float(misfits[steps] / heights[steps]), float(misfits[best] / heights[best])
 
-def estimate_background_shift(datapoints : list[MeasurementDataPoint], constants : dict[str, float]) -> BackgroundShift | None:
+def estimate_background_shift(scan_pairs : list[tuple[AbstractRawDataPoint, AbstractRawDataPoint]],
+                              constants : dict[str, float]) -> BackgroundShift | None:
     '''
     Estimates one common shift for a whole measurement from some warm scans.
 
     Parameters
     ----------
-    datapoints : list[MeasurementDataPoint]
-        All datapoints of the measurement.
+    scan_pairs : list[tuple[AbstractRawDataPoint, AbstractRawDataPoint]]
+        All sample scans with their background scans.
     constants : dict[str, float]
         The coil geometry.
 
@@ -137,20 +138,19 @@ def estimate_background_shift(datapoints : list[MeasurementDataPoint], constants
         None if there are no suitable scans.
 
     '''
-    warm = [d for d in datapoints if d.sample_rdp is not None and d.background_rdp is not None
-            and d.sample_rdp.temperature > MIN_TEMPERATURE]
+    warm = [(sample, background) for sample, background in scan_pairs if sample.temperature > MIN_TEMPERATURE]
     if len(warm) == 0:
         return None
     # a weak background, e.g. close to zero field, contains no information about its position
-    heights = np.array([np.ptp(d.background_rdp.raw_voltage) for d in warm])
-    warm = [d for d, height in zip(warm, heights) if height > 0.1 * heights.max()]
+    heights = np.array([np.ptp(background.raw_voltage) for _, background in warm])
+    warm = [pair for pair, height in zip(warm, heights) if height > 0.1 * heights.max()]
     results = []
     for direction in ("up", "down"):
-        scans = sorted((d for d in warm if d.sample_rdp.scan_direction == direction), key=lambda d: d.sample_rdp.temperature)
+        scans = sorted((pair for pair in warm if pair[0].scan_direction == direction), key=lambda pair: pair[0].temperature)
         if len(scans) == 0:
             continue
         for index in np.unique(np.linspace(0, len(scans) - 1, SCANS_PER_DIRECTION).astype(int)):
-            result = fit_background_shift(scans[index].sample_rdp, scans[index].background_rdp, constants)
+            result = fit_background_shift(*scans[index], constants)
             if result is not None:
                 results.append(result)
     if len(results) == 0:

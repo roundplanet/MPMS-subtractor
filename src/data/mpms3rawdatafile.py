@@ -164,7 +164,8 @@ class MPMS3RawDataFile():
         
         # optional entry in the header, which is added to all positions of the file (in mm)
         pos_shift_cache : float | None = get_info_element(info_buffer, "POS_SHIFT")
-        self.set_pos_shift(float(pos_shift_cache) if pos_shift_cache is not None else 0.0)
+        self.file_pos_shift : float = float(pos_shift_cache) if pos_shift_cache is not None else 0.0
+        self.set_pos_shift(self.file_pos_shift)
         
     def set_pos_shift(self, new_pos_shift : float) -> None:
         '''

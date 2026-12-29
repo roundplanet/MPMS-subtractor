@@ -115,6 +115,9 @@ class MainWindow(QMainWindow):
         self.scans_panel = ScansPanel()
         self.scans_panel.step_clicked.connect(self.step_datapoint)
         self.scans_panel.compare_clicked.connect(self.open_datapoints)
+        self.scans_panel.shift_changed.connect(self.set_background_shift)
+        self.scans_panel.shift_toggled.connect(
+            lambda applied: self.show_background_shift([self.current_measurement], applied))
         
         self.datapoint_table = DatapointTable()
         self.datapoint_table.datapoint_clicked.connect(lambda index: self.select_datapoint(self.current_measurement, index))
@@ -409,6 +412,8 @@ class MainWindow(QMainWindow):
         self.update_panels()
         self._console.append("> Loaded {}: {} datapoints, {} without a matching background scan".format(
             measurement.name, len(measurement), measurement.nr_not_matching_datapoints))
+        if measurement.has_shift:
+            self._console.append("> The background of {} was shifted by {:+.2f} mm".format(measurement.name, measurement.background_shift))
         
     def __add_plot__(self, measurements, collapsibles, index_maps, labels=None, color_indices=None):
         '''
@@ -432,6 +437,8 @@ class MainWindow(QMainWindow):
         sub.setWindowIcon(QApplication.windowIcon())
         sub.measurement_dataplot.datapoint_clicked.connect(self.select_datapoint)
         sub.measurement_dataplot.settings_changed.connect(self.update_panels)
+        sub.measurement_dataplot.shift_toggled.connect(
+            lambda applied, plot=sub.measurement_dataplot: self.show_background_shift(plot.measurements, applied))
         for collapsible in collapsibles:
             if sub not in collapsible.plot_windows:
                 collapsible.plot_windows.append(sub)
@@ -489,12 +496,47 @@ class MainWindow(QMainWindow):
             if collapsible.measurement is self.current_measurement:
                 collapsible.export_pb.click()
                 
+    def set_background_shift(self, shift):
+        '''
+        Moves the background of the current measurement.
+
+        Parameters
+        ----------
+        shift : float
+            The shift in mm.
+
+        '''
+        for collapsible in self.__collapsibles__():
+            if collapsible.measurement is self.current_measurement:
+                collapsible.set_background_shift(shift)
+                
+    def show_background_shift(self, measurements, applied):
+        '''
+        Shows the corrected or the original results in all plots and panels.
+
+        Parameters
+        ----------
+        measurements : list[Measurement]
+            The measurements to change. Those without a shift stay the same.
+        applied : bool
+            False for the original results.
+
+        '''
+        for collapsible in self.__collapsibles__():
+            measurement = collapsible.measurement
+            if any(measurement is other for other in measurements) and measurement.has_shift:
+                collapsible.show_background_shift(applied)
+                
     def __measurement_changed__(self):
         '''
         Updates the table and the scans after a new background was selected.
         '''
         self.table_measurement = None
-        self.update_panels()
+        if self.current_measurement is not None and len(self.current_measurement) > 0:
+            # also updates the moment in the status bar
+            self.select_datapoint(self.current_measurement, self.selected_datapoint())
+        else:
+            self.update_panels()
         
     # ---- datapoints ----
         

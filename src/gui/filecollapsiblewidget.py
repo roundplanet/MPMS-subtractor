@@ -15,7 +15,6 @@ from PyQt6.QtWidgets import (QWidget, QFrame, QLabel, QPushButton, QMenu, QHBoxL
 from PyQt6 import QtCore
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
-from .backgroundshiftdialog import BackgroundShiftDialog
 from .loadingdialog import LoadingCancelled, LoadingDialog
 from .theme import ElidedLabel, curve_color, text_label
 
@@ -90,9 +89,6 @@ class FileCollapsibleWidget(QFrame):
         buttons.addWidget(self.change_bg_pb, 0, 0, 1, 2)
         self.more_pb = QPushButton("More")
         menu = QMenu(self)
-        self.shift_action = menu.addAction("Set background shift")
-        self.shift_action.triggered.connect(self.__set_background_shift__)
-        menu.addSeparator()
         menu.addAction("Set density").triggered.connect(self.__set_density__)
         menu.addAction("Set molar mass").triggered.connect(self.__set_molar_mass__)
         menu.addSeparator()
@@ -190,17 +186,19 @@ class FileCollapsibleWidget(QFrame):
                                                                                self.measurement.nr_not_matching_datapoints))
         background = self.measurement.background_rdf
         shift = self.measurement.background_shift
+        shift_text = "" if shift == 0 else " ({:+.2f} mm)".format(shift)
+        if self.measurement.has_shift and self.measurement.active_shift != shift:
+            shift_text = " (no shift)"
         # the shift comes first, because the end of a long file name is cut off
-        self.background_lb.set_full_text("Background{}: {}".format(" ({:+.2f} mm)".format(shift) if shift != 0 else "",
+        self.background_lb.set_full_text("Background{}: {}".format(shift_text,
                                                                     "none" if background is None else background.filename.split("/")[-1]))
-        self.shift_action.setEnabled(background is not None and self.measurement.device == "MPMS3")
         self.change_bg_pb.setText("Add background file" if background is None else "Change background file")
         self.insert_one_row("title", self.measurement.sample_rdf.title)
         self.insert_one_row("number of datapoints", str(len(self.measurement.sample_rdf)))
         self.insert_one_row("jump corrections", str(self.measurement.nr_jump_corrected_datapoints))
         self.insert_one_row("nonmatching datapoints", str(self.measurement.nr_not_matching_datapoints))
         self.insert_one_row("background selected", str(True if self.measurement.background_rdf is not None else False))
-        self.insert_one_row("background shift", "{:.2f} mm".format(shift))
+        self.insert_one_row("background shift", "{:.2f} mm".format(self.measurement.active_shift))
         self.insert_one_row("material", str(self.measurement.sample_rdf.sample_material))
         self.insert_one_row("comment", str(self.measurement.sample_rdf.sample_comment))
         self.insert_one_row("mass", str(self.measurement.sample_rdf.sample_mass) + " mg")
@@ -245,38 +243,50 @@ class FileCollapsibleWidget(QFrame):
         new_bg_filename : str = QFileDialog.getOpenFileName(self, "Select new background file", 'C:', "*.rw.dat *.dc.raw")[0]
         if new_bg_filename == "":
             return
-        # other scans may match the new background, so the indices of the datapoints change
-        old_datapoints = list(self.measurement)
-        old_state = {name: getattr(self.measurement, name) for name in ("background_rdf", "datapoints", "nr_not_matching_datapoints")}
-        try:
-            with LoadingDialog([self.measurement.sample_rdf.filename], self.window()) as progress:
-                self.measurement.__set_background_rdf__(new_bg_filename, progress)
-                self.measurement.__create_measurement_datapoints__(self.measurement.direct_mapping, progress)
-        except BaseException as error:
-            # keeps the previous background after a cancellation or if the file can not be read
-            for name, value in old_state.items():
-                setattr(self.measurement, name, value)
-            if isinstance(error, LoadingCancelled):
-                return
-            raise
-        self.__update_plots__(old_datapoints)
-        self.__refill_context_widget__()
+        self.__recalculate__(self.measurement.change_background, new_bg_filename)
         
-    def __set_background_shift__(self, event):
+    def set_background_shift(self, shift):
         '''
-        Asks for the shift of the background, repeats the subtraction and updates all plots.
+        Moves the background and shows the corrected results.
+
+        Parameters
+        ----------
+        shift : float
+            The shift in mm.
+
         '''
-        dialog = BackgroundShiftDialog(self.measurement, self.window())
-        accepted = dialog.exec() == BackgroundShiftDialog.DialogCode.Accepted.value
-        shift = dialog.shift_sb.value()
-        dialog.deleteLater()
-        # the value of the file can have more digits than the dialog
-        if not accepted or shift == round(self.measurement.background_shift, 2):
-            return
+        self.__recalculate__(self.measurement.set_background_shift, shift)
+        
+    def show_background_shift(self, applied):
+        '''
+        Shows the results with or without the shift of the background.
+
+        Parameters
+        ----------
+        applied : bool
+            False for the original results.
+
+        '''
+        self.__recalculate__(self.measurement.show_background_shift, applied)
+        
+    def __recalculate__(self, function, value):
+        '''
+        Changes the datapoints of the measurement and updates everything which shows them.
+        Nothing is changed after a cancellation or an error.
+
+        Parameters
+        ----------
+        function : callable
+            The method of the measurement, called with the value and the progress.
+        value : str | float | bool
+            The new background file or the shift.
+
+        '''
+        # other scans may have a result afterwards, so the indices of the datapoints change
         old_datapoints = list(self.measurement)
         try:
             with LoadingDialog([self.measurement.sample_rdf.filename], self.window()) as progress:
-                self.measurement.set_background_shift(shift, progress)
+                function(value, progress)
         except LoadingCancelled:
             return
         self.__update_plots__(old_datapoints)
@@ -388,7 +398,7 @@ class FileCollapsibleWidget(QFrame):
             file.write("INFO,{},SAMPLE_HOLDER\n".format(str(self.measurement.sample_rdf.sample_holder)))
             file.write("INFO,{},SAMPLE_HOLDER_DETAIL\n".format(str(self.measurement.sample_rdf.sample_holder_detail)))
             file.write("INFO,{},SAMPLE_OFFSET\n".format(str(self.measurement.sample_rdf.sample_offset)))
-            file.write("INFO,{},BACKGROUND_SHIFT\n".format(self.measurement.background_shift))
+            file.write("INFO,{},BACKGROUND_SHIFT\n".format(self.measurement.active_shift))
             file.write("[Data]\n")
             file.write("Time Stamp (sec),Temperature (K),Magnetic Field (Oe)," \
                        "DC Moment Fixed Ctr (emu),DC Moment Err Fixed Ctr (emu),DC Moment Fixed Ctr avg (emu),DC Moment Err Fixed Ctr avg (emu)," \
@@ -436,7 +446,7 @@ class FileCollapsibleWidget(QFrame):
             file.write("INFO,{},SAMPLE_HOLDER\n".format(str(self.measurement.sample_rdf.sample_holder)))
             file.write("INFO,{},SAMPLE_HOLDER_DETAIL\n".format(str(self.measurement.sample_rdf.sample_holder_detail)))
             file.write("INFO,{},SAMPLE_OFFSET\n".format(str(self.measurement.sample_rdf.sample_offset)))
-            file.write("INFO,{},BACKGROUND_SHIFT\n".format(self.measurement.background_shift))
+            file.write("INFO,{},BACKGROUND_SHIFT\n".format(self.measurement.active_shift))
             file.write("[Data]\n")
             file.write("Comment," \
                        "Sample Time Stamp (sec),Sample Raw Position (mm),Sample Raw Voltage (V),Sample Processed Voltage (V),Sample Fixed C Fitted (V),Sample Free C Fitted (V)," \
