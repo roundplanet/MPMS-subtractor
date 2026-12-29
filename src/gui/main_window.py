@@ -538,6 +538,9 @@ class MainWindow(QMainWindow):
         '''
         if self.current_measurement is None or len(self.current_measurement) == 0:
             return
+        # the change would not be visible
+        if self.panels["scans"].isHidden() and self.panels["table"].isHidden():
+            return
         plot = self.current_plot()
         shown = np.array([], dtype=int) if plot is None else plot.shown_datapoints(self.current_measurement)
         if len(shown) == 0:
@@ -587,6 +590,8 @@ class MainWindow(QMainWindow):
             measurement = None
         index = 0 if measurement is None else self.selected_datapoint()
         for plot in self.__plots__():
+            # the ring belongs to the scans, without them it would only cover the curves
+            plot.figure_canvas.set_ring_visible(not self.panels["scans"].isHidden())
             if plot.marked[0] is not measurement or plot.marked[1] != index:
                 plot.mark_datapoint(measurement, index)
         if not self.panels["scans"].isHidden():

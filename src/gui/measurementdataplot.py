@@ -55,13 +55,22 @@ class MarkedCanvas(FigureCanvas):
         super().__init__(figure)
         self.marked_scatter = None
         self.marked_position = 0
+        self.ring_visible = True
+
+    def set_ring_visible(self, visible : bool) -> None:
+        '''
+        Shows or hides the ring. The datapoint stays selected.
+        '''
+        if visible != self.ring_visible:
+            self.ring_visible = visible
+            self.update()
 
     def ring_position(self) -> QPointF | None:
         '''
         The center of the ring in the widget, None if the datapoint is not visible.
         '''
         scatter = self.marked_scatter
-        if scatter is None or scatter.axes is None or not scatter.get_visible():
+        if not self.ring_visible or scatter is None or scatter.axes is None or not scatter.get_visible():
             return None
         x, y = scatter.axes.transData.transform(scatter.get_offsets()[self.marked_position])
         if not scatter.axes.bbox.contains(x, y):

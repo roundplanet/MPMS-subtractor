@@ -264,3 +264,22 @@ def test_holding_an_arrow_key_draws_only_the_last_scans(app, window, two_measure
     assert window.scans_panel.values["Temperature"].text() == "40.00 K"
     QTest.qWait(150)
     assert drawn == [3]
+
+
+def test_ring_is_only_shown_with_the_scans(app, window, two_measurements):
+    first, second = two_measurements
+    window.set_panel_visible("scans", False)
+    # also in a plot which is opened later
+    window.__add_plot__([first, second], window.__collapsibles__(), [None, None], ["a", "b"])
+    pump(app)
+    window.select_datapoint(second, 2)
+    assert [plot.figure_canvas.ring_position() for plot in window.__plots__()] == [None] * 3
+    window.step_datapoint(1)
+    assert window.selected_datapoint() == 3  # visible in the table
+    window.set_panel_visible("table", False)
+    window.step_datapoint(1)
+    assert window.selected_datapoint() == 3
+    window.open_datapoints()
+    assert window.current_plot().dialogs[0].indexes["tl"] == 3
+    window.set_panel_visible("scans", True)
+    assert window.current_plot().figure_canvas.ring_position() is not None

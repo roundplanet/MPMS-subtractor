@@ -40,7 +40,7 @@
   have to be ticked. Typing the limits is still possible with *Add own range*.
 - A window with the progress and a cancel button is shown if loading takes longer.
 - The background file is shown for each measurement.
-- The arrow keys change the selected datapoint.
+- The arrow keys change the selected datapoint. It is marked in the plots while the panel with its scans is open.
 - PyQt6 6.8 or newer is required.
 - The program uses PyQt6 instead of PyQt5 and is developed with Python 3.15. An existing environment has to
   be created again, see `README.md`. The windows have the current Windows style and follow its dark mode.
