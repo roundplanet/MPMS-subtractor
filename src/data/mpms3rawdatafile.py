@@ -81,13 +81,14 @@ class MPMS3RawDataFile():
             data_buffer : list[list[str]] = []
             for index, line in enumerate(file):
                 position += len(line)
-                if line[:5] == "TITLE":
-                    self.title : str = line[6:-1]
-                if line[:4] == "INFO":
-                    info_buffer.append(line)
-                if line == "[Data]\n":
-                    data_flag : bool = True
-                if data_flag:
+                if not data_flag:
+                    if line[:5] == "TITLE":
+                        self.title : str = line[6:-1]
+                    if line[:4] == "INFO":
+                        info_buffer.append(line)
+                    if line == "[Data]\n":
+                        data_flag : bool = True
+                else:
                     # every scan starts with a line of secondary information, followed by its data; the
                     # previous scan is complete as soon as the next information line appears
                     if line[0] == ";":

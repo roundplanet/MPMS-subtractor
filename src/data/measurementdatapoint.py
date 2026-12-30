@@ -15,6 +15,31 @@ import numpy as np
     
 from ..calculation import subtract_background, fit_signal, convert_amplitude_to_moment
     
+def shifted_result(result : dict, shift : float) -> dict:
+    '''
+    Moves a fit. The same scan at other positions has the same amplitude and slope, only the center
+    and the offset at the position 0 are different.
+
+    Parameters
+    ----------
+    result : dict
+        The result of the fit.
+    shift : float
+        The value which is added to the positions in mm.
+
+    '''
+    moved = result.copy()
+    moved["fixed_ctr"] = result["fixed_ctr"] + shift
+    moved["p0"] = [*result["p0"][:3], result["p0"][3] + shift]
+    # the voltage is S + m * z: the offset changes by -m * shift
+    transformation = np.eye(4)
+    transformation[1, 2] = -shift
+    moved["fit_coeff"] = transformation @ result["fit_coeff"] + [0, 0, 0, shift]
+    moved["fit_err"] = transformation @ result["fit_err"] @ transformation.T
+    moved["fit_fixed_ctr_coeff"] = transformation[:3, :3] @ result["fit_fixed_ctr_coeff"]
+    moved["fit_fixed_ctr_err"] = transformation[:3, :3] @ result["fit_fixed_ctr_err"] @ transformation[:3, :3].T
+    return moved
+
 class MeasurementDataPoint():
     """
     A class to represent a measurement datapoint, containing of a sample raw datapoint and
@@ -59,7 +84,8 @@ class MeasurementDataPoint():
                  sample_rdp : AbstractRawDataPoint | None = None,
                  background_rdp : AbstractRawDataPoint | None = None,
                  constants : dict[str, float] = None,
-                 sample_result : dict | None = None
+                 sample_result : dict | None = None,
+                 background_result : tuple[dict, float] | None = None
         ) -> None:
         '''
         Stores the scans and directly performs all fits.
@@ -74,6 +100,9 @@ class MeasurementDataPoint():
             The coil geometry and the calibration factors.
         sample_result : dict | None
             The result of a previous fit of the same sample scan, None to fit it.
+        background_result : tuple[dict, float] | None
+            The result of a previous fit of the same background scan and its shift at this time,
+            None to fit it.
 
         Raises
         ----------
@@ -126,9 +155,9 @@ class MeasurementDataPoint():
             "fit_fixed_ctr_err" : None,
             }
         
-        self.__calculate_moments__(sample_result)
+        self.__calculate_moments__(sample_result, background_result)
         
-    def __calculate_moments__(self, sample_result : dict | None = None):
+    def __calculate_moments__(self, sample_result : dict | None = None, background_result : tuple[dict, float] | None = None):
         '''
         Calculates the moments of the sample and datapoint and, if given, from the 
         background as well.
@@ -197,13 +226,16 @@ class MeasurementDataPoint():
                 # without a background the sample itself is the result
                 self.datapoint_result : dict = self.sample_result.copy()
         if self.background_rdp is not None:
-            perform_fitting(
-                self.background_rdp.raw_position,
-                self.background_rdp.raw_voltage,
-                # the given center refers to the measured positions without the shift
-                self.background_rdp.given_center + self.background_rdp.pos_shift,
-                self.background_result
-            )
+            if background_result is not None:
+                self.background_result : dict = shifted_result(background_result[0], self.background_rdp.pos_shift - background_result[1])
+            else:
+                perform_fitting(
+                    self.background_rdp.raw_position,
+                    self.background_rdp.raw_voltage,
+                    # the given center refers to the measured positions without the shift
+                    self.background_rdp.given_center + self.background_rdp.pos_shift,
+                    self.background_result
+                )
             if self.sample_rdp is None:
                 self.datapoint_result : dict = self.background_result.copy()
         if self.sample_rdp is not None and self.background_rdp is not None:

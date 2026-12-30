@@ -9,6 +9,35 @@ Created on Mon May 12 13:55:18 2025
 import numpy as np
 from scipy.optimize import curve_fit
 
+def dipole_response(distance : np.ndarray, radius : float, coil_distance : float) -> np.ndarray:
+    '''
+    The signal of a point-like dipole with the amplitude 1.
+
+    Parameters
+    ----------
+    distance : np.ndarray
+        The distance of the dipole to the center of the gradiometer.
+    radius : float
+        The radius of the pickup coils.
+    coil_distance : float
+        The distance between the center and the outer coils.
+
+    '''
+    def coil(z):
+        # the same as (radius**2 + z**2)**(-3/2), but several times faster
+        square = radius**2 + z * z
+        return 1 / (square * np.sqrt(square))
+    return radius**2 * (2 * coil(distance) - coil(distance + coil_distance) - coil(distance - coil_distance))
+
+def dipole_derivative(distance : np.ndarray, radius : float, coil_distance : float) -> np.ndarray:
+    '''
+    The derivative of dipole_response with respect to the distance.
+    '''
+    def coil(z):
+        square = radius**2 + z * z
+        return -3 * z / (square * square * np.sqrt(square))
+    return radius**2 * (2 * coil(distance) - coil(distance + coil_distance) - coil(distance - coil_distance))
+
 def gradiometer_function(COIL_RADIUS : float, COIL_DISTANCE : float) -> callable:
     '''
     Creates the response function of a second order gradiometer with a free center.
@@ -51,10 +80,7 @@ def gradiometer_function(COIL_RADIUS : float, COIL_DISTANCE : float) -> callable
             The generated signal at the given position of the dipole.
     
         '''
-        voltage = 2 * COIL_RADIUS**2 * (COIL_RADIUS**2 + (z - C)**2)**(-3/2)
-        voltage -=  COIL_RADIUS**2 * (COIL_RADIUS**2 + ( COIL_DISTANCE + z - C)**2)**(-3/2)
-        voltage -=  COIL_RADIUS**2 * (COIL_RADIUS**2 + (-COIL_DISTANCE + z - C)**2)**(-3/2)
-        return S + A * voltage + m * z
+        return S + A * dipole_response(z - C, COIL_RADIUS, COIL_DISTANCE) + m * z
     return gradiometer_function
 
 def gradiometer_function_fixed_center(C : float, COIL_RADIUS : float, COIL_DISTANCE : float) -> callable:
@@ -97,10 +123,7 @@ def gradiometer_function_fixed_center(C : float, COIL_RADIUS : float, COIL_DISTA
             The generated signal at the given position of the dipole.
 
         '''
-        voltage = 2 * COIL_RADIUS**2 * (COIL_RADIUS**2 + (z - C)**2)**(-3/2)
-        voltage -=  COIL_RADIUS**2 * (COIL_RADIUS**2 + ( COIL_DISTANCE + z - C)**2)**(-3/2)
-        voltage -=  COIL_RADIUS**2 * (COIL_RADIUS**2 + (-COIL_DISTANCE + z - C)**2)**(-3/2)
-        return S + A * voltage + m * z
+        return S + A * dipole_response(z - C, COIL_RADIUS, COIL_DISTANCE) + m * z
     return gradiometer_function
 
 def fit_signal(position : np.ndarray,
@@ -136,21 +159,20 @@ def fit_signal(position : np.ndarray,
     if p0 is None:
         # amplitude, offset, slope and center; 37 mm is a typical center of the MPMS3
         p0 : list[float] = [0, np.mean(voltage), 0, 37]
+    coils = constants["COIL_RADIUS"], constants["COIL_DISTANCE"]
     if fixed_center:
-        result = curve_fit(
-            gradiometer_function_fixed_center(center_pos, constants["COIL_RADIUS"], constants["COIL_DISTANCE"]),
-            position,
-            voltage,
-            p0=p0[:3]
-            )
-    else:
-        result = curve_fit(
-            gradiometer_function(constants["COIL_RADIUS"], constants["COIL_DISTANCE"]),
-            position,
-            voltage,
-            p0=p0
-            )
-    return result
+        # amplitude, offset and slope are linear parameters, so the best values are calculated directly
+        functions = np.stack([dipole_response(position - center_pos, *coils), np.ones_like(position), position], axis=1)
+        q, r = np.linalg.qr(functions)
+        inverse = np.linalg.inv(r)
+        coefficients = inverse @ (q.T @ voltage)
+        variance = np.sum((voltage - functions @ coefficients)**2) / (len(position) - 3)
+        return coefficients, inverse @ inverse.T * variance
+    
+    def jacobian(z, A, S, m, C):
+        # the exact derivatives save most of the evaluations of the function
+        return np.stack([dipole_response(z - C, *coils), np.ones_like(z), z, -A * dipole_derivative(z - C, *coils)], axis=1)
+    return curve_fit(gradiometer_function(*coils), position, voltage, p0=p0, jac=jacobian)
 
 def convert_amplitude_to_moment(amplitude : float, constants : dict[str, float]) -> float:
     '''

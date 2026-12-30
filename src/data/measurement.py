@@ -7,6 +7,7 @@ Created on Wed May 14 08:08:51 2025
 @author: kaisjuli
 """
 from __future__ import annotations
+from pathlib import Path
 from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from .measurementdatapoint import MeasurementDataPoint
@@ -18,6 +19,63 @@ from ..calculation import estimate_background_shift
 from .mpms3rawdatafile import MPMS3RawDataFile
 from .mpmsrawdatafile import MPMSRawDataFile    
 from .measurementdatapointcontainer import MeasurementDataPointContainer
+
+def read_constants(filename : str | Path) -> dict[str, float]:
+    '''
+    Reads a file with one "NAME,value" pair per line.
+
+    Parameters
+    ----------
+    filename : str | Path
+        The filename of the constants file.
+
+    '''
+    constants : dict[str, float] = {}
+    with open(filename) as f:
+        for line in f:
+            if line.strip():
+                name, value = line.strip().split(",", 1)
+                constants[name] = float(value)
+    return constants
+
+def closest_scans(scans : list, backgrounds : list, progress=None) -> list[AbstractRawDataPoint | None]:
+    '''
+    Finds the background scan with the closest temperature and field and the same direction.
+
+    Parameters
+    ----------
+    scans : list[AbstractRawDataPoint]
+        The scans which need a background.
+    backgrounds : list[AbstractRawDataPoint]
+        The available background scans.
+    progress : callable | None
+        Called with a description and the progress from 0 to 1.
+
+    Returns
+    -------
+    list[AbstractRawDataPoint | None]
+        One entry for each scan, None if the best background scan differs too much.
+
+    '''
+    # maximal allowed deviations in K and Oe
+    max_temp_diff, max_field_diff = 0.25, 2
+    temperatures = np.array([b.temperature for b in backgrounds])
+    fields = np.array([b.field for b in backgrounds])
+    directions = np.array([b.scan_direction for b in backgrounds])
+    result = []
+    for index, s in enumerate(scans):
+        if progress is not None:
+            progress("Matching scan {} of {}".format(index + 1, len(scans)), index / len(scans))
+        temp_diff, field_diff = np.abs(temperatures - s.temperature), np.abs(fields - s.field)
+        candidates = np.flatnonzero((temp_diff < max_temp_diff) & (field_diff < max_field_diff) & (directions == s.scan_direction))
+        if len(candidates) == 0:
+            result.append(None)
+            continue
+        # the best candidate has the smallest sum of the relative deviations; around zero field the
+        # absolute deviation is used
+        deviations = temp_diff[candidates] / s.temperature + field_diff[candidates] / (abs(s.field) if abs(s.field) > 1 else 1)
+        result.append(backgrounds[candidates[np.argmin(deviations)]])
+    return result
 
 def squared_relative_distance(values : np.ndarray, goal : float) -> np.ndarray:
     '''
@@ -319,8 +377,10 @@ class Measurement():
         '''
         if shift not in self.results:
             old_shift = self.active_shift
-            # the fits of the sample scans do not depend on the background
+            # the fits of the sample scans do not depend on the background, the ones of the background are only moved
             sample_results = {id(datapoint.sample_rdp): datapoint.sample_result for datapoint in self.datapoints or []}
+            background_results = {id(datapoint.background_rdp): (datapoint.background_result, old_shift)
+                                  for datapoint in self.datapoints or []}
             try:
                 if self.can_be_shifted:
                     self.background_rdf.set_pos_shift(shift)
@@ -328,7 +388,7 @@ class Measurement():
                 for index, (sample, background) in enumerate(self.scan_pairs):
                     if progress is not None:
                         progress("Fitting datapoint {} of {}".format(index + 1, len(self.scan_pairs)), index / len(self.scan_pairs))
-                    datapoints.add(sample, background, self.constants, sample_results.get(id(sample)))
+                    datapoints.add(sample, background, self.constants, sample_results.get(id(sample)), background_results.get(id(background)))
             except BaseException:
                 # also reached if the user cancels
                 if self.can_be_shifted:
@@ -349,12 +409,7 @@ class Measurement():
             The filename of the constants file.
 
         '''
-        self.constants = {}
-        with open(constants_filename) as f:
-            for line in f:
-                if line.strip():
-                    name, value = line.strip().split(",", 1)
-                    self.constants[name] = float(value)
+        self.constants : dict[str, float] = read_constants(constants_filename)
         
     def __create_measurement_datapoints__(self, direct_mapping : bool, progress=None) -> None:
         '''
@@ -414,28 +469,7 @@ class Measurement():
                     self.scan_pairs.append((None, b))
         else:
             if (self.sample_rdf is not None) and (self.background_rdf is not None):
-                # maximal allowed deviations in K and Oe
-                max_temp_diff = 0.25
-                max_field_diff = 2
-                for index, s in enumerate(self.sample_rdf):
-                    if progress is not None:
-                        progress("Matching scan {} of {}".format(index + 1, len(self.sample_rdf)), index / len(self.sample_rdf))
-                    bg = None
-                    for b in self.background_rdf:
-                        if abs(b.temperature - s.temperature) < max_temp_diff and abs(b.field - s.field) < max_field_diff and b.scan_direction == s.scan_direction:
-                            if bg is None:
-                                bg = b
-                            else:
-                                # compare the previous best candidate (sum_1) with the new one (sum_2) by the sum of
-                                # the relative deviations; around zero field the absolute deviation is used
-                                diff_1 = abs(bg.temperature - s.temperature) / s.temperature
-                                diff_2 = abs(bg.field - s.field) / abs(s.field) if abs(s.field) > 1 else abs(bg.field - s.field)
-                                sum_1 = diff_1 + diff_2
-                                diff_1 = abs(b.temperature - s.temperature) / s.temperature
-                                diff_2 = abs(b.field - s.field) / abs(s.field) if abs(s.field) > 1 else abs(b.field - s.field)
-                                sum_2 = diff_1 + diff_2
-                                if sum_2 < sum_1:
-                                    bg = b
+                for s, bg in zip(self.sample_rdf, closest_scans(self.sample_rdf, self.background_rdf, progress)):
                     if bg is None:
                         self.nr_not_matching_datapoints += 1
                     else:
