@@ -92,7 +92,12 @@ left and right end of the toolbar:
 | bottom | table of all datapoints, and the log | Ctrl+2 |
 | right | scans and fit of the selected datapoint | Ctrl+3 |
 
-The light or dark theme is selected in *Settings*. *Plots* arranges the plots as tabs or side by side.
+*Settings* contains the light or dark theme and, in groups, the limits and constants of the calculation, e.g. the
+smallest jump which is corrected. Changed values are bold, *Reset this page* brings back the defaults. They are kept
+after a restart and apply to every file which is opened afterwards. If measurements are open, the program asks whether
+to calculate them again. An exported file lists all values which were not the default.
+
+*Plots* arranges the plots as tabs or side by side.
 
 ### Supported files
 
@@ -108,7 +113,8 @@ The export always writes two files: `<name>.dat` with the moments and `<name>.rw
 - Density and molar mass are written into the header of the **loaded raw file**. Work on a copy if the
   original has to stay untouched.
 - Steps in the voltage which are ten times larger than the average step are corrected automatically. The
-  number of corrected scans is shown as *jump corrections*.
+  number of corrected scans is shown as *jump corrections*. This limit and those of the scan matching can be changed
+  in the settings.
 - The constants in `src/constants` belong to specific devices. Check them before evaluating data of
   another MPMS.
 
@@ -126,6 +132,9 @@ from mpms_subtractor import Measurement
 m = Measurement("sample.rw.dat", "background.rw.dat", device="MPMS3", direct_mapping=False)
 m.temperature, m.field, m.moment_fixed_ctr  # K, Oe, emu
 ```
+
+All limits of the calculation are in `mpms_subtractor.parameters`, e.g. `parameters.current.jump_factor = 20` before
+loading. The program itself stores its settings separately, they do not change the results of other programs.
 
 The constants file of the device is used unless another one is given. This installation doesn't contain the program
 itself.

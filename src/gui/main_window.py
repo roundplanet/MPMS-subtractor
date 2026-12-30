@@ -22,7 +22,7 @@ from .myqmdisubwindow import MyQMdiSubWindow
 from .comparedialog import CompareDialog
 from .datapointtable import DatapointTable
 from .scanspanel import ScansPanel
-from .settings import get_setting, set_setting
+from .settings import get_setting, load_parameters, set_setting
 from .settingsdialog import SettingsDialog
 from .theme import apply_theme, glyph, panel_icon, text_label, theme
 from ..data import MeasurementContainer
@@ -63,6 +63,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("MPMS Subtractor")
         self.resize(1400, 860)
         apply_theme(QApplication.instance(), get_setting("appearance/theme"))
+        load_parameters()
         
         self.starting_dir : str = "C:"
         self.measurements : MeasurementContainer = MeasurementContainer()
@@ -319,6 +320,31 @@ class MainWindow(QMainWindow):
         Opens the settings.
         '''
         SettingsDialog(self).exec()
+        
+    def recalculate_measurements(self):
+        '''
+        Repeats the calculation of all measurements with the current settings. After a cancellation
+        the remaining ones keep their results.
+        '''
+        for collapsible in self.__collapsibles__():
+            name = collapsible.measurement.name
+            try:
+                if not collapsible.recalculate():
+                    self._console.append("> Cancelled, {} and the following measurements were not calculated again".format(name))
+                    break
+            except (OSError, ValueError) as error:
+                self._console.append("> {} was not calculated again: {}".format(name, error))
+                
+    def update_curves(self):
+        '''
+        Recognises the curves and draws all plots again after a change of the settings.
+        '''
+        for plot in self.__plots__():
+            if plot.curve_button is not None:
+                plot.curve_button.update_curves()
+                plot.show_selected_curves()
+            else:
+                plot.__replot__()
         
     # ---- measurements ----
         

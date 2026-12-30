@@ -114,3 +114,12 @@ def close_without_question(request, monkeypatch):
     if "app" in request.fixturenames:
         from src.gui.main_window import MainWindow
         monkeypatch.setattr(MainWindow, "confirm_close", lambda self: True)
+
+
+@pytest.fixture(autouse=True)
+def default_parameters():
+    """Every test starts with the default values of the calculation."""
+    from src.parameters import reset_parameters
+    reset_parameters()
+    yield
+    reset_parameters()

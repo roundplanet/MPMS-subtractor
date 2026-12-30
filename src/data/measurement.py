@@ -16,29 +16,10 @@ if TYPE_CHECKING:
 import numpy as np
 
 from ..calculation import estimate_background_shift
+from ..parameters import GROUPS, constants_file, current, device_constants, read_constants, snapshot, use
 from .mpms3rawdatafile import MPMS3RawDataFile
 from .mpmsrawdatafile import MPMSRawDataFile    
 from .measurementdatapointcontainer import MeasurementDataPointContainer
-
-CONSTANTS_FOLDER : Path = Path(__file__).resolve().parents[1] / "constants"
-
-def read_constants(filename : str | Path) -> dict[str, float]:
-    '''
-    Reads a file with one "NAME,value" pair per line.
-
-    Parameters
-    ----------
-    filename : str | Path
-        The filename of the constants file.
-
-    '''
-    constants : dict[str, float] = {}
-    with open(filename) as f:
-        for line in f:
-            if line.strip():
-                name, value = line.strip().split(",", 1)
-                constants[name] = float(value)
-    return constants
 
 def closest_scans(scans : list, backgrounds : list, progress=None) -> list[AbstractRawDataPoint | None]:
     '''
@@ -60,7 +41,7 @@ def closest_scans(scans : list, backgrounds : list, progress=None) -> list[Abstr
 
     '''
     # maximal allowed deviations in K and Oe
-    max_temp_diff, max_field_diff = 0.25, 2
+    max_temp_diff, max_field_diff = current.match_temperature, current.match_field
     temperatures = np.array([b.temperature for b in backgrounds])
     fields = np.array([b.field for b in backgrounds])
     directions = np.array([b.scan_direction for b in backgrounds])
@@ -160,6 +141,8 @@ class Measurement():
         The shift given in the background file in mm, usually 0.
     background_shift : float
         The shift of the corrected results in mm, by default the suggested one.
+    parameters : SimpleNamespace
+        The parameters of the calculation at the time of loading, see parameters.py.
     shift_estimate : BackgroundShift | None
         The estimated shift, None without suitable scans.
     
@@ -224,6 +207,7 @@ class Measurement():
         self.device : str = device
         self.direct_mapping : bool = direct_mapping
         self.datapoints : MeasurementDataPointContainer | None = None
+        self.parameters = snapshot()
         self.__set_sample_rdf__(sample_filename, progress)
         self.__set_background_rdf__(background_filename, progress)
         self.__set_constants__(constants_filename)
@@ -324,11 +308,52 @@ class Measurement():
         '''
         old_state = dict(self.__dict__)
         try:
-            self.__set_background_rdf__(background_filename, progress)
-            self.__create_measurement_datapoints__(self.direct_mapping, progress)
+            # the sample scans were read with these parameters
+            with use(self.parameters):
+                self.__set_background_rdf__(background_filename, progress)
+                self.__create_measurement_datapoints__(self.direct_mapping, progress)
         except BaseException:
             self.__dict__.update(old_state)
             raise
+    
+    def reload(self, progress=None) -> None:
+        '''
+        Reads the files again and repeats the complete calculation with the current parameters. A
+        shift which was entered by the user is kept. After an error or a cancellation nothing is
+        changed.
+
+        Parameters
+        ----------
+        progress : callable | None
+            Called with a description and the progress from 0 to 1.
+
+        '''
+        old_state = dict(self.__dict__)
+        entered_shift = self.background_shift if self.background_shift != self.suggested_shift else None
+        shows_original = self.has_shift and self.active_shift == self.original_shift
+        try:
+            self.parameters = snapshot()
+            self.datapoints = None
+            self.__set_sample_rdf__(self.sample_rdf.filename, progress)
+            self.__set_background_rdf__(None if self.background_rdf is None else self.background_rdf.filename, progress)
+            self.__set_constants__(self.constants_filename)
+            self.__create_measurement_datapoints__(self.direct_mapping, progress)
+            if entered_shift is not None:
+                self.set_background_shift(entered_shift, progress)
+            if shows_original:
+                self.show_background_shift(False, progress)
+        except BaseException:
+            self.__dict__.update(old_state)
+            raise
+    
+    def changed_parameters(self) -> dict[str, float]:
+        '''
+        The parameters used for the results which are different from their defaults.
+        '''
+        other = [device for device in ("mpms3_", "mpms_") if device != self.device.lower() + "_" or not self.uses_device_constants]
+        return {parameter.name: getattr(self.parameters, parameter.name) for group in GROUPS if group.needs_calculation
+                for parameter in group.parameters if getattr(self.parameters, parameter.name) != parameter.default
+                and not parameter.name.startswith(tuple(other))}
     
     def set_background_shift(self, shift : float, progress=None) -> None:
         '''
@@ -411,8 +436,12 @@ class Measurement():
             The filename of the constants file, None for the one of the device.
 
         '''
-        self.constants : dict[str, float] = read_constants(
-            constants_filename or CONSTANTS_FOLDER / "{}_constants.txt".format(self.device))
+        self.constants_filename : str | None = constants_filename
+        default_file = constants_file(self.device)
+        self.constants : dict[str, float] = read_constants(constants_filename or default_file)
+        self.uses_device_constants : bool = constants_filename is None or Path(constants_filename).resolve() == default_file
+        if self.uses_device_constants:
+            self.constants.update(device_constants(self.device))
         
     def __create_measurement_datapoints__(self, direct_mapping : bool, progress=None) -> None:
         '''
@@ -459,8 +488,7 @@ class Measurement():
                 # zip stops at the shorter file, the remaining sample scans have no partner
                 self.nr_not_matching_datapoints += max(0, len(self.sample_rdf) - len(self.background_rdf))
                 for s, b in zip(self.sample_rdf, self.background_rdf):
-                    # tolerances: 0.25 K and 2 Oe
-                    if abs(s.temperature - b.temperature) > 0.25 or abs(s.field - b.field) > 2:
+                    if abs(s.temperature - b.temperature) > current.match_temperature or abs(s.field - b.field) > current.match_field:
                         self.nr_not_matching_datapoints += 1
                     else:
                         self.scan_pairs.append((s, b))

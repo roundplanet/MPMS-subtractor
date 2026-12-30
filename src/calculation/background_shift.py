@@ -7,28 +7,15 @@ different height. The remaining signal can not be described by the dipole functi
 best shift is the one with the smallest misfit of the dipole fit.
 """
 from __future__ import annotations
+from types import SimpleNamespace
 from typing import NamedTuple, TYPE_CHECKING
 if TYPE_CHECKING:
     from ..data import AbstractRawDataPoint
 
 import numpy as np
 
+from ..parameters import current, snapshot
 from .signal_fit import gradiometer_function
-
-# all lengths in mm, only the MPMS3 is supported
-MAX_SHIFT : float = 1.0
-SHIFT_STEP : float = 0.01
-# the center of the sample is free within this distance to the given center; further away, the
-# side maximum of the signal can be mistaken for a sample with the opposite sign
-MAX_CENTER_DISTANCE : float = 5.0
-CENTER_STEP : float = 0.1
-# at low temperatures the background and the sample often have additional contributions
-MIN_TEMPERATURE : float = 50.0
-SCANS_PER_DIRECTION : int = 6
-# a shift is only recommended if it is clearly larger than its uncertainty and useful
-MIN_SHIFT : float = 0.05
-MAX_SPREAD : float = 0.1
-MAX_MISFIT_RATIO : float = 0.75
 
 class BackgroundShift(NamedTuple):
     '''
@@ -46,6 +33,8 @@ class BackgroundShift(NamedTuple):
         The same with the best shifts.
     nr_scans : int
         The number of used scans.
+    parameters : SimpleNamespace
+        The parameters of the estimation.
 
     '''
     shift : float
@@ -53,21 +42,24 @@ class BackgroundShift(NamedTuple):
     misfit_before : float
     misfit_after : float
     nr_scans : int
+    parameters : SimpleNamespace
 
     @property
     def at_limit(self) -> bool:
         '''
         If the real shift is possibly outside of the tested range.
         '''
-        return abs(self.shift) > MAX_SHIFT - 2 * SHIFT_STEP
+        return abs(self.shift) > self.parameters.max_shift - 2 * self.parameters.shift_step
 
     @property
     def recommended(self) -> bool:
         '''
         If the shift is well defined and clearly improves the fit.
         '''
-        return (not self.at_limit and abs(self.shift) >= MIN_SHIFT and self.spread <= MAX_SPREAD
-                and self.misfit_after <= MAX_MISFIT_RATIO * self.misfit_before)
+        limits = self.parameters
+        # a shift is only useful if it is clearly larger than its uncertainty
+        return (not self.at_limit and abs(self.shift) >= limits.min_shift and self.spread <= limits.max_shift_spread
+                and self.misfit_after <= limits.max_misfit_ratio / 100 * self.misfit_before)
 
 def fit_background_shift(sample_rdp : AbstractRawDataPoint, background_rdp : AbstractRawDataPoint,
                          constants : dict[str, float]) -> tuple[float, float, float] | None:
@@ -90,16 +82,17 @@ def fit_background_shift(sample_rdp : AbstractRawDataPoint, background_rdp : Abs
         no sufficient common range.
 
     '''
+    max_shift, shift_step = current.max_shift, current.shift_step
     sample_position = sample_rdp.raw_position
     background_position = background_rdp.raw_position - background_rdp.pos_shift
     # the same positions are used for all shifts, otherwise the misfits are not comparable
-    start = max(sample_position.min(), background_position.min() + MAX_SHIFT)
-    end = min(sample_position.max(), background_position.max() - MAX_SHIFT)
+    start = max(sample_position.min(), background_position.min() + max_shift)
+    end = min(sample_position.max(), background_position.max() - max_shift)
     if end - start < 2 * constants["COIL_DISTANCE"]:
         return None
-    position = np.linspace(start, end, 150)
-    steps = round(MAX_SHIFT / SHIFT_STEP)
-    shifts = np.arange(-steps, steps + 1) * SHIFT_STEP
+    position = np.linspace(start, end, current.shift_points)
+    steps = round(max_shift / shift_step)
+    shifts = np.arange(-steps, steps + 1) * shift_step
     sample_voltage = np.interp(position, sample_position, sample_rdp.raw_voltage)
     voltages = np.array([sample_voltage - np.interp(position - shift, background_position, background_rdp.raw_voltage)
                          for shift in shifts])
@@ -112,7 +105,9 @@ def fit_background_shift(sample_rdp : AbstractRawDataPoint, background_rdp : Abs
     dipole = gradiometer_function(constants["COIL_RADIUS"], constants["COIL_DISTANCE"])
     slope = position - position.mean()
     squares = np.full(len(shifts), np.inf)
-    for center in sample_rdp.given_center + np.arange(-MAX_CENTER_DISTANCE, MAX_CENTER_DISTANCE + CENTER_STEP / 2, CENTER_STEP):
+    # further away, the side maximum of the signal can be mistaken for a sample with the opposite sign
+    distance, center_step = current.max_center_distance, current.center_step
+    for center in sample_rdp.given_center + np.arange(-distance, distance + center_step / 2, center_step):
         functions, _ = np.linalg.qr(np.stack([np.ones_like(position), slope, dipole(position, 1, 0, 0, center)], axis=1))
         residuals = voltages - (voltages @ functions) @ functions.T
         squares = np.minimum(squares, np.mean(residuals**2, axis=1))
@@ -138,18 +133,19 @@ def estimate_background_shift(scan_pairs : list[tuple[AbstractRawDataPoint, Abst
         None if there are no suitable scans.
 
     '''
-    warm = [(sample, background) for sample, background in scan_pairs if sample.temperature > MIN_TEMPERATURE]
+    # at low temperatures the background and the sample often have additional contributions
+    warm = [(sample, background) for sample, background in scan_pairs if sample.temperature > current.shift_min_temperature]
     if len(warm) == 0:
         return None
     # a weak background, e.g. close to zero field, contains no information about its position
     heights = np.array([np.ptp(background.raw_voltage) for _, background in warm])
-    warm = [pair for pair, height in zip(warm, heights) if height > 0.1 * heights.max()]
+    warm = [pair for pair, height in zip(warm, heights) if height > current.shift_weak_background / 100 * heights.max()]
     results = []
     for direction in ("up", "down"):
         scans = sorted((pair for pair in warm if pair[0].scan_direction == direction), key=lambda pair: pair[0].temperature)
         if len(scans) == 0:
             continue
-        for index in np.unique(np.linspace(0, len(scans) - 1, SCANS_PER_DIRECTION).astype(int)):
+        for index in np.unique(np.linspace(0, len(scans) - 1, current.shift_scans).astype(int)):
             result = fit_background_shift(*scans[index], constants)
             if result is not None:
                 results.append(result)
@@ -158,4 +154,4 @@ def estimate_background_shift(scan_pairs : list[tuple[AbstractRawDataPoint, Abst
     shifts, before, after = np.array(results).T
     low, high = np.percentile(shifts, [10, 90])
     return BackgroundShift(round(float(np.median(shifts)), 2), float(high - low) / 2,
-                           float(np.median(before)), float(np.median(after)), len(results))
+                           float(np.median(before)), float(np.median(after)), len(results), snapshot())

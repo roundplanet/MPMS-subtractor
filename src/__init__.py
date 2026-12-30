@@ -12,4 +12,4 @@ The calculation does not need the windows. Other programs install it as the pack
 from .calculation import convert_amplitude_to_moment, estimate_background_shift, fit_signal, gradiometer_function
 from .data import Measurement, MeasurementDataPoint, MPMS3RawDataFile, MPMSRawDataFile
 from .data.curves import Curve, find_curves
-from .data.measurement import read_constants
+from .parameters import read_constants

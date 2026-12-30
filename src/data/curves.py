@@ -7,9 +7,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from ..calculation.derivative import derivative
-
-# fewer points are not a curve
-MIN_POINTS : int = 4
+from ..parameters import current
 
 @dataclass
 class Curve:
@@ -37,7 +35,7 @@ def __temperature_tolerance__(T : float) -> float:
     '''
     Temperatures with a smaller difference belong to the same setpoint.
     '''
-    return max(0.1, 0.02 * abs(T))
+    return max(current.curve_temperature_tolerance, current.curve_temperature_tolerance_percent / 100 * abs(T))
 
 def __split_temperature_sweep__(T : np.ndarray) -> list[tuple[int, int]]:
     '''
@@ -55,12 +53,12 @@ def __split_temperature_sweep__(T : np.ndarray) -> list[tuple[int, int]]:
         The first index and the index after the last one of each part.
 
     '''
-    threshold = max(0.05, 0.1 * np.ptp(T))
+    threshold = max(current.curve_turn, current.curve_turn_percent / 100 * np.ptp(T))
     turns, direction = [], 0
     low = high = 0
     # The later one of equal temperatures belongs to the turning point, because scans are often
     # repeated. The temperature is only stable within this tolerance.
-    stability = 0.01 + 2e-4 * np.max(np.abs(T))
+    stability = current.curve_stability + current.curve_stability_percent / 100 * np.max(np.abs(T))
 
     def end_of_part(turn : int) -> int:
         '''
@@ -91,7 +89,7 @@ def __split_temperature_sweep__(T : np.ndarray) -> list[tuple[int, int]]:
     start = 0
     for end in turns + [len(T)]:
         # A few points are only the way back to the start of the next part.
-        if end - start >= MIN_POINTS:
+        if end - start >= current.curve_min_points:
             parts.append((start, end))
             start = end
     if len(parts) == 0:
@@ -121,10 +119,10 @@ def __split_field_sweeps__(T : np.ndarray, H : np.ndarray) -> list[tuple[int, in
     '''
     parts = []
     start = 0
-    steps = np.diff(H)
-    moving = np.abs(steps) > 2
+    steps, points = np.diff(H), current.curve_median_points
+    moving = np.abs(steps) > current.curve_field_tolerance
     for i in range(1, len(T)):
-        before, after = np.median(T[max(start, i - 5):i]), np.median(T[i:i + 5])
+        before, after = np.median(T[max(start, i - points):i]), np.median(T[i:i + points])
         tolerance = __temperature_tolerance__(before)
         if abs(T[i] - T[i - 1]) <= tolerance or abs(after - before) <= tolerance:
             continue
@@ -134,7 +132,7 @@ def __split_field_sweeps__(T : np.ndarray, H : np.ndarray) -> list[tuple[int, in
         usual = max([abs(step) for step in (*previous, *following)], default=0)
         # points before the first change of the field are not a part of the sweep
         continues = len(previous) > 0 and (len(following) == 0 or \
-            (previous[0] * following[0] > 0 and previous[0] * steps[i - 1] > 0 and abs(steps[i - 1]) <= 3 * usual))
+            (previous[0] * following[0] > 0 and previous[0] * steps[i - 1] > 0 and abs(steps[i - 1]) <= current.curve_field_step * usual))
         if not continues:
             parts.append((start, i))
             start = i
@@ -144,13 +142,13 @@ def __field_direction__(H : np.ndarray) -> str:
     '''
     Describes the course of a field sweep.
     '''
-    steps = np.diff(H)
-    steps = steps[np.abs(steps) > 2]
+    steps, tolerance = np.diff(H), current.curve_field_tolerance
+    steps = steps[np.abs(steps) > tolerance]
     if np.all(steps > 0):
         return "increasing field"
     if np.all(steps < 0):
         return "decreasing field"
-    return "loop" if np.min(H) < -2 and np.max(H) > 2 else "up and down"
+    return "loop" if np.min(H) < -tolerance and np.max(H) > tolerance else "up and down"
 
 def find_curves(T : np.ndarray, H : np.ndarray) -> list[Curve]:
     '''
@@ -183,7 +181,7 @@ def find_curves(T : np.ndarray, H : np.ndarray) -> list[Curve]:
         waiting.clear()
         for start, end in __split_field_sweeps__(T[indices], H[indices]):
             part = indices[start:end]
-            if len(part) >= MIN_POINTS and np.ptp(H[part]) > 2:
+            if len(part) >= current.curve_min_points and np.ptp(H[part]) > current.curve_field_tolerance:
                 curves.append(Curve("H", part, float(np.median(T[part])), __field_direction__(H[part])))
             else:
                 single.extend(part)
@@ -191,9 +189,9 @@ def find_curves(T : np.ndarray, H : np.ndarray) -> list[Curve]:
     start = 0
     for end in range(1, len(T) + 1):
         # the field is constant during M(T), but it changes after a few points during M(H)
-        if end < len(T) and abs(H[end] - H[start]) <= max(2, 0.001 * abs(H[start])):
+        if end < len(T) and abs(H[end] - H[start]) <= max(current.curve_field_tolerance, current.curve_field_tolerance_percent / 100 * abs(H[start])):
             continue
-        if end - start >= MIN_POINTS and np.ptp(T[start:end]) > __temperature_tolerance__(np.median(T[start:end])):
+        if end - start >= current.curve_min_points and np.ptp(T[start:end]) > __temperature_tolerance__(np.median(T[start:end])):
             add_field_sweeps()
             for first, last in __split_temperature_sweep__(T[start:end]):
                 part = np.arange(start + first, start + last)
@@ -226,7 +224,7 @@ def __field_branches__(H : np.ndarray) -> list[np.ndarray]:
     branches, start, turn, direction = [], 0, 0, 0
     for i in range(1, len(H)):
         step = H[i] - H[turn]
-        if abs(step) <= 2:
+        if abs(step) <= current.curve_field_tolerance:
             continue
         if direction * step < 0:
             branches.append(np.arange(start, turn + 1))
@@ -265,11 +263,13 @@ def curve_derivative(T : np.ndarray, H : np.ndarray, y : np.ndarray, kind : str 
             continue
         if kind == "T":
             x = T[curve.indices]
-            result[curve.indices] = derivative(x, y[curve.indices], points, 0.001 + 5e-5 * np.abs(x))
+            tolerance = current.repeat_temperature + current.repeat_temperature_percent / 100 * np.abs(x)
+            result[curve.indices] = derivative(x, y[curve.indices], points, tolerance)
             continue
         for branch in __field_branches__(H[curve.indices]):
             part = curve.indices[branch]
-            values = derivative(H[part], y[part], points, 0.1 + 1e-5 * np.abs(H[part]))
+            tolerance = current.repeat_field + current.repeat_field_percent / 100 * np.abs(H[part])
+            values = derivative(H[part], y[part], points, tolerance)
             # the turning point keeps the value of the first branch
             new = np.isnan(result[part])
             result[part[new]] = values[new]

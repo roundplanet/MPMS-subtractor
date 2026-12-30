@@ -10,6 +10,7 @@ Created on Mon Mar 30 16:06:35 2026
 import numpy as np
 from numpy.polynomial.polynomial import Polynomial as poly
 
+from ..parameters import current
 from .abstractrawdatapoint import AbstractRawDataPoint
 
 class MPMSRawDataPoint(AbstractRawDataPoint):
@@ -155,24 +156,28 @@ class MPMSRawDataPoint(AbstractRawDataPoint):
 
         '''
         # column 4 is the position and column 5 the raw voltage
-        self.data : np.ndarray = self.data[np.abs(self.data[:, 5]) < 500, :]
+        self.data : np.ndarray = self.data[np.abs(self.data[:, 5]) < current.voltage_limit, :]
+        if len(self.data) < 5:
+            raise ValueError("A scan has almost no points below the largest valid raw voltage of {:g} V, "
+                             "see the jump correction in the settings.".format(current.voltage_limit))
 
-        # a step more than ten times larger than the average step is regarded as a jump
+        # a step much larger than the average step is regarded as a jump
         mean_diff : float = np.mean(np.abs(np.diff(self.data[:, 5])))
-        jump_index : np.ndarray = np.argwhere(np.abs(np.diff(self.data[:, 5])) > 10 * mean_diff)
+        jump_index : np.ndarray = np.argwhere(np.abs(np.diff(self.data[:, 5])) > current.jump_factor * mean_diff)
+        points, degree = current.jump_points, min(current.jump_degree, current.jump_points - 1)
 
         for index in jump_index.flatten():
             self.jump_corrected : bool = True
-            # extrapolate the ten points before the jump and move everything after it
-            if index > 9:
-                fit_data : np.ndarray = self.data[index-9:index+1, 4:6]
-                fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], 2)
+            # extrapolate some points before the jump and move everything after it
+            if index >= points:
+                fit_data : np.ndarray = self.data[index-points+1:index+1, 4:6]
+                fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], degree)
                 y_goal : np.ndarray = fit_func(self.data[index+1, 4])
                 self.data[index+1:, 5] += y_goal - self.data[index+1, 5]
             else:
                 # too few points before the jump: extrapolate backwards and move the points before it
-                fit_data : np.ndarray = self.data[index+1:index+11, 4:6]
-                fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], 2)
+                fit_data : np.ndarray = self.data[index+1:index+1+points, 4:6]
+                fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], degree)
                 y_goal : np.ndarray = fit_func(self.data[index, 4])
                 self.data[:index+1, 5] += y_goal - self.data[index, 5]
                 

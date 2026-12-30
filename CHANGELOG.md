@@ -58,6 +58,9 @@
 
 - The shift of the background, e.g. of a pressure cell mounted at a different height, can be changed in the panel
   on the right. It belongs to one measurement, and the raw files are not changed.
+- The limits and constants of the calculation can be changed in the settings: scan matching, jump correction, background
+  shift, curve recognition, derivative and the constants of the devices. The defaults are the previous values, so the
+  results only change if a value is changed. Changed values are written to exported files as `SETTING_...`.
 - *Multiply by T* in the menu of a plot shows the susceptibility times the temperature, or the moment times the
   temperature if the mass of the sample is not known.
 - *Derivative* in the menu of a plot shows the derivative of each quantity against the temperature or the field.

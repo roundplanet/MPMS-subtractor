@@ -4,6 +4,8 @@ Derivative of a measured curve with unevenly spaced and repeated points.
 """
 import numpy as np
 
+from ..parameters import current
+
 def __group_repeated_points__(x : np.ndarray, tolerance : np.ndarray) -> np.ndarray:
     '''
     Numbers the groups of points which were measured at the same temperature or field.
@@ -28,7 +30,7 @@ def __group_repeated_points__(x : np.ndarray, tolerance : np.ndarray) -> np.ndar
         # The setpoints of slow measurements can be closer than the tolerance of others. So
         # points are also repeated if they are much closer than the steps around them.
         usual = np.max(gaps[max(0, i - 3):i + 2])
-        repeated = x[i] - x[start] <= tolerance[i] or gaps[i - 1] < 0.2 * usual
+        repeated = x[i] - x[start] <= tolerance[i] or gaps[i - 1] < current.repeat_step_percent / 100 * usual
         groups[i] = groups[i - 1] + (0 if repeated else 1)
         if not repeated:
             start = i

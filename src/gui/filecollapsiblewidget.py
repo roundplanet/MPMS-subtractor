@@ -269,7 +269,7 @@ class FileCollapsibleWidget(QFrame):
         '''
         self.__recalculate__(self.measurement.show_background_shift, applied)
         
-    def __recalculate__(self, function, value):
+    def __recalculate__(self, function, *values):
         '''
         Changes the datapoints of the measurement and updates everything which shows them.
         Nothing is changed after a cancellation or an error.
@@ -277,32 +277,64 @@ class FileCollapsibleWidget(QFrame):
         Parameters
         ----------
         function : callable
-            The method of the measurement, called with the value and the progress.
-        value : str | float | bool
-            The new background file or the shift.
+            The method of the measurement, called with the values and the progress.
+        values : str | float | bool
+            E.g. the new background file or the shift.
+
+        Returns
+        -------
+        bool
+            False after a cancellation.
 
         '''
         # other scans may have a result afterwards, so the indices of the datapoints change
-        old_datapoints = list(self.measurement)
+        old_scans = self.__scan_numbers__()
         try:
             with LoadingDialog([self.measurement.sample_rdf.filename], self.window()) as progress:
-                function(value, progress)
+                function(*values, progress)
         except LoadingCancelled:
-            return
-        self.__update_plots__(old_datapoints)
+            return False
+        self.__update_plots__(old_scans)
         self.__refill_context_widget__()
+        return True
         
-    def __update_plots__(self, old_datapoints):
+    def recalculate(self):
+        '''
+        Repeats the calculation with the current settings.
+
+        Returns
+        -------
+        bool
+            False after a cancellation.
+
+        '''
+        return self.__recalculate__(self.measurement.reload)
+        
+    def __scan_numbers__(self):
+        '''
+        The position of the sample scan in its file for each datapoint.
+        '''
+        numbers = {id(scan) : number for number, scan in enumerate(self.measurement.sample_rdf)}
+        return [numbers[id(mdp.sample_rdp)] for mdp in self.measurement]
+        
+    def __write_parameters__(self, file):
+        '''
+        Writes the settings of the calculation which are not the default to the header of an exported file.
+        '''
+        for name, value in self.measurement.changed_parameters().items():
+            file.write("INFO,{},SETTING_{}\n".format(value, name.upper()))
+        
+    def __update_plots__(self, old_scans):
         '''
         Draws all plots of the measurement again after its datapoints were calculated again.
 
         Parameters
         ----------
-        old_datapoints : list[MeasurementDataPoint]
-            The datapoints before the change.
+        old_scans : list[int]
+            The result of __scan_numbers__ before the change.
 
         '''
-        new_indices = {id(mdp.sample_rdp) : index for index, mdp in enumerate(self.measurement)}
+        new_indices = {number : index for index, number in enumerate(self.__scan_numbers__())}
         for plot_window in self.plot_windows:
             dataplot = plot_window.measurement_dataplot
             for dialog in list(dataplot.dialogs):
@@ -313,9 +345,9 @@ class FileCollapsibleWidget(QFrame):
                 continue
             for i, (measurement, index_map) in enumerate(zip(dataplot.measurements, dataplot.index_maps)):
                 if measurement is self.measurement and index_map is not None:
-                    # plots of a subset keep their datapoints, identified by the unchanged sample scans
-                    sample_ids = [id(old_datapoints[index].sample_rdp) for index in index_map]
-                    dataplot.index_maps[i] = np.array([new_indices[s] for s in sample_ids if s in new_indices], dtype=int)
+                    # plots of a subset keep their datapoints, identified by their sample scans
+                    scans = [old_scans[index] for index in index_map]
+                    dataplot.index_maps[i] = np.array([new_indices[scan] for scan in scans if scan in new_indices], dtype=int)
             dataplot.__replot__()
             
     def __set_density__(self, event):
@@ -403,6 +435,7 @@ class FileCollapsibleWidget(QFrame):
             file.write("INFO,{},SAMPLE_HOLDER_DETAIL\n".format(str(self.measurement.sample_rdf.sample_holder_detail)))
             file.write("INFO,{},SAMPLE_OFFSET\n".format(str(self.measurement.sample_rdf.sample_offset)))
             file.write("INFO,{},BACKGROUND_SHIFT\n".format(self.measurement.active_shift))
+            self.__write_parameters__(file)
             file.write("[Data]\n")
             file.write("Time Stamp (sec),Temperature (K),Magnetic Field (Oe)," \
                        "DC Moment Fixed Ctr (emu),DC Moment Err Fixed Ctr (emu),DC Moment Fixed Ctr avg (emu),DC Moment Err Fixed Ctr avg (emu)," \
@@ -451,6 +484,7 @@ class FileCollapsibleWidget(QFrame):
             file.write("INFO,{},SAMPLE_HOLDER_DETAIL\n".format(str(self.measurement.sample_rdf.sample_holder_detail)))
             file.write("INFO,{},SAMPLE_OFFSET\n".format(str(self.measurement.sample_rdf.sample_offset)))
             file.write("INFO,{},BACKGROUND_SHIFT\n".format(self.measurement.active_shift))
+            self.__write_parameters__(file)
             file.write("[Data]\n")
             file.write("Comment," \
                        "Sample Time Stamp (sec),Sample Raw Position (mm),Sample Raw Voltage (V),Sample Processed Voltage (V),Sample Fixed C Fitted (V),Sample Free C Fitted (V)," \

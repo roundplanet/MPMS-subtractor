@@ -11,7 +11,6 @@ from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.figure import Figure
 
 from ..calculation import gradiometer_function, gradiometer_function_fixed_center, subtract_background
-from ..calculation.background_shift import MAX_SHIFT
 from .shiftactions import ShiftActions
 from .theme import text_label, theme
 
@@ -165,7 +164,7 @@ class ScansPanel(QWidget):
             text = "Suggested: {:+.2f} \u00b1 {:.2f} mm, misfit of the fit {:.1f} % \u2192 {:.1f} %.".format(
                 estimate.shift, estimate.spread, 100 * estimate.misfit_before, 100 * estimate.misfit_after)
         elif estimate.at_limit:
-            text = "No suggestion, the best shift is outside of the tested range of \u00b1{:.0f} mm.".format(MAX_SHIFT)
+            text = "No suggestion, the best shift is outside of the tested range of \u00b1{:g} mm.".format(estimate.parameters.max_shift)
         else:
             text = "No shift needed, it would not clearly improve the fit."
         if measurement.has_shift and measurement.active_shift != measurement.background_shift:
