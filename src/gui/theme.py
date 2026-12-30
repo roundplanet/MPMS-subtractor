@@ -42,6 +42,7 @@ QPushButton:checked{{background:{hover};border-color:{accent};color:{accent};fon
 QPushButton#primary{{background:{accent};border-color:{accent};color:{on_accent}}}
 QToolBar{{background:{window};border:none;spacing:2px}}
 QToolBar QToolButton{{border-radius:5px;padding:4px}} QToolBar QToolButton:hover{{background:{hover}}}
+QToolBar QToolButton:checked{{background:{accent}}}
 QToolBar#main{{background:{panel};border-bottom:1px solid {line}}}
 QToolBar#main QToolButton{{padding:5px 12px}} QToolBar#main QToolButton#panel{{padding:5px 6px}}
 QToolBar#main QToolButton::menu-indicator{{image:none}}
@@ -186,11 +187,22 @@ def apply_theme(app, name : str) -> None:
 
 def update_toolbar_icons(toolbar) -> None:
     '''
-    Draws the symbols of a matplotlib toolbar again, because they depend on the background.
+    Draws the symbols of a matplotlib toolbar in the colours of the current theme. Active
+    functions (zoom and move) have a filled button, which needs its own colour of the symbol.
     '''
     for _, _, image, method in toolbar.toolitems:
         if method in toolbar._actions:
-            toolbar._actions[method].setIcon(toolbar._icon(image + ".png"))
+            original = toolbar._icon(image + ".png")
+            # with twice the resolution, for sharp symbols on all displays
+            normal, active = original.pixmap(toolbar.iconSize(), 2.0), original.pixmap(toolbar.iconSize(), 2.0)
+            painter = QPainter(active)
+            painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+            painter.fillRect(active.rect(), QColor(theme()["on_accent"]))
+            painter.end()
+            icon = QIcon(normal)
+            for mode in (QIcon.Mode.Normal, QIcon.Mode.Active):
+                icon.addPixmap(active, mode, QIcon.State.On)
+            toolbar._actions[method].setIcon(icon)
 
 def text_label(text : str, name : str = "", bold : bool = False) -> QLabel:
     '''

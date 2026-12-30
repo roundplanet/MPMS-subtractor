@@ -316,3 +316,26 @@ def test_question_before_closing(app, two_measurements, window, monkeypatch):
     assert texts[0].startswith("2 measurements are open.")
     monkeypatch.setattr(type(window), "confirm_close", lambda self: True)
     assert not any(isinstance(widget, QMessageBox) and widget.isVisible() for widget in app.topLevelWidgets())
+
+
+@pytest.mark.parametrize("name", ["light", "dark"])
+def test_active_zoom_is_highlighted(app, window, mpms3_files, name):
+    from PyQt6.QtGui import QIcon
+    window.add_measurement(*mpms3_files, CONSTANTS["MPMS3"], "MPMS3")
+    plot = window.current_plot()
+    window.set_theme(name)
+    pump(app)
+    action = plot.toolbar._actions["zoom"]
+    widget = plot.toolbar.widgetForAction(action)
+
+    def background():
+        return widget.grab().toImage().pixelColor(widget.width() // 2, 3)
+    before = background()
+    action.trigger()
+    pump(app)
+    after = background()
+    assert sum(abs(a - b) for a, b in zip(before.getRgb(), after.getRgb())) > 150
+    size = plot.toolbar.iconSize()
+    assert action.icon().pixmap(size, QIcon.Mode.Normal, QIcon.State.On).toImage() != \
+        action.icon().pixmap(size, QIcon.Mode.Normal, QIcon.State.Off).toImage()
+    action.trigger()
