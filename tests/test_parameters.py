@@ -54,10 +54,14 @@ def test_jump_correction(tmp_path, device):
         files = write_mpms5(tmp_path / "a.dc.raw", POINTS, jump_after=30)
     m = Measurement(files, None, CONSTANTS[device], device=device)
     assert m.nr_jump_corrected_datapoints == len(POINTS) and m.changed_parameters() == {}
-    current.jump_factor = 1e6
+    # each device has its own correction
+    name, other = ("step_size", "jump_factor") if device == "MPMS3" else ("jump_factor", "step_size")
+    setattr(current, name, 1e6)
+    setattr(current, other, 5.0)
     m = Measurement(files, None, CONSTANTS[device], device=device)
-    assert m.nr_jump_corrected_datapoints == 0 and m.changed_parameters() == {"jump_factor": 1e6}
-    current.jump_factor, current.jump_points, current.jump_degree = 10.0, 3, 5
+    assert m.nr_jump_corrected_datapoints == 0 and m.changed_parameters() == {name: 1e6}
+    parameters.reset_parameters()
+    current.jump_points, current.jump_degree, current.step_points, current.step_degree = 3, 5, 5, 2
     assert Measurement(files, None, CONSTANTS[device], device=device).nr_jump_corrected_datapoints == len(POINTS)
     current.voltage_limit = float(np.median(np.abs(m.sample_rdf[0].raw_voltage)) / m.sample_rdf[0].squid_range)
     assert 5 <= len(type(m.sample_rdf)(files)[0].raw_position) <= len(m.sample_rdf[0].raw_position) // 2
@@ -177,7 +181,7 @@ def test_settings_pages(app, window, clean_settings):  # noqa: F811
     dialog = SettingsDialog(window)
     assert dialog.boxes["jump_factor"].value() == 25
     from PyQt6.QtWidgets import QPushButton
-    page = dialog.pages.widget(titles.index("Jump correction"))
+    page = dialog.pages.widget(titles.index("Jump correction MPMS5"))
     button = [b for b in page.findChildren(QPushButton) if b.text() == "Reset this page"][0]
     button.click()
     assert current.jump_factor == 10 and dialog.boxes["jump_factor"].value() == 10 and not button.isEnabled()
@@ -197,7 +201,7 @@ def test_opened_measurements_after_a_change(app, window, clean_settings, tmp_pat
     dialog.reject()
     assert questions == []  # nothing was changed
     dialog = SettingsDialog(window)
-    dialog.boxes["jump_factor"].setValue(1e6)
+    dialog.boxes["step_size"].setValue(1e6)
     dialog.reject()
     pump(app)
     assert questions == [1] and m.nr_jump_corrected_datapoints == (0 if accepted else len(POINTS))
@@ -205,7 +209,7 @@ def test_opened_measurements_after_a_change(app, window, clean_settings, tmp_pat
     monkeypatch.setattr(filecollapsiblewidget.QFileDialog, "getSaveFileName", lambda *args, **kwargs: ((tmp_path / "out.dat").as_posix(), ""))
     window.export_current_measurement()
     for name in ("out.dat", "out.rw.dat"):
-        assert ("INFO,1000000.0,SETTING_JUMP_FACTOR\n" in (tmp_path / name).read_text()) == accepted
+        assert ("INFO,1000000.0,SETTING_STEP_SIZE\n" in (tmp_path / name).read_text()) == accepted
 
 
 def test_curves_change_without_a_new_calculation(app, window, clean_settings, mpms3_files, monkeypatch):  # noqa: F811

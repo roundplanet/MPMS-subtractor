@@ -351,6 +351,8 @@ class Measurement():
         The parameters used for the results which are different from their defaults.
         '''
         other = [device for device in ("mpms3_", "mpms_") if device != self.device.lower() + "_" or not self.uses_device_constants]
+        # each device has its own jump correction
+        other.append("jump_" if self.device == "MPMS3" else "step_")
         return {parameter.name: getattr(self.parameters, parameter.name) for group in GROUPS if group.needs_calculation
                 for parameter in group.parameters if getattr(self.parameters, parameter.name) != parameter.default
                 and not parameter.name.startswith(tuple(other))}

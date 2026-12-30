@@ -6,6 +6,9 @@
 
 - **MPMS5:** the jump correction now acts on the voltage. Before, it was applied to the temperature.
 - **Jumps within the first ten points of a scan:** the last point before the jump is now shifted as well.
+- **Jump correction of the MPMS3:** jumps which are spread over several points are found and removed completely. Before,
+  a part of them was left or they were not found, so the up and down scan had different moments. Scans without a
+  jump are not changed. The MPMS5 keeps the previous correction.
 - **Indirect mapping at negative fields:** the closest background scan is used. Before, the one with the
   largest field deviation within the tolerance of 2 Oe was preferred.
 - **Exported `.rw.dat` files:** `amp fixed` and `amp free` were swapped. The moments in the `.dat` file
@@ -59,8 +62,8 @@
 - The shift of the background, e.g. of a pressure cell mounted at a different height, can be changed in the panel
   on the right. It belongs to one measurement, and the raw files are not changed.
 - The limits and constants of the calculation can be changed in the settings: scan matching, jump correction, background
-  shift, curve recognition, derivative and the constants of the devices. The defaults are the previous values, so the
-  results only change if a value is changed. Changed values are written to exported files as `SETTING_...`.
+  shift, curve recognition, derivative and the constants of the devices. The defaults are the previous
+  values except for the jump correction of the MPMS3. Changed values are written to exported files as `SETTING_...`.
 - *Multiply by T* in the menu of a plot shows the susceptibility times the temperature, or the moment times the
   temperature if the mass of the sample is not known.
 - *Derivative* in the menu of a plot shows the derivative of each quantity against the temperature or the field.

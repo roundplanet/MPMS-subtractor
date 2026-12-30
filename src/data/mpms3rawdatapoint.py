@@ -7,8 +7,8 @@ Created on Mon May 12 11:02:29 2025
 @author: kaisjuli
 """
 import numpy as np
-from numpy.polynomial.polynomial import Polynomial as poly
 
+from ..calculation.jump_correction import correct_jumps
 from ..parameters import current
 from .abstractrawdatapoint import AbstractRawDataPoint
 
@@ -202,26 +202,8 @@ class MPMS3RawDataPoint(AbstractRawDataPoint):
             raise ValueError("A scan has almost no points below the largest valid raw voltage of {:g} V, "
                              "see the jump correction in the settings.".format(current.voltage_limit))
 
-        # a step much larger than the average step is regarded as a jump
-        mean_diff : float = np.mean(np.abs(np.diff(self.data[:, 2])))
-        jump_index : np.ndarray = np.argwhere(np.abs(np.diff(self.data[:, 2])) > current.jump_factor * mean_diff)
-        points, degree = current.jump_points, min(current.jump_degree, current.jump_points - 1)
-
-        for index in jump_index.flatten():
-            self.jump_corrected : bool = True
-            # extrapolate some points before the jump and move everything after it
-            if index >= points:
-                fit_data : np.ndarray = self.data[index-points+1:index+1, 1:3]
-                fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], degree)
-                y_goal : np.ndarray = fit_func(self.data[index+1, 1])
-                self.data[index+1:, 2] += y_goal - self.data[index+1, 2]
-            else:
-                # too few points before the jump: extrapolate backwards and move the points before it
-                fit_data : np.ndarray = self.data[index+1:index+1+points, 1:3]
-                fit_func : poly = np.polynomial.Polynomial.fit(fit_data[:, 0], fit_data[:, 1], degree)
-                y_goal : np.ndarray = fit_func(self.data[index, 1])
-                self.data[:index+1, 2] += y_goal - self.data[index, 2]
-                
+        self.data, nr_jumps = correct_jumps(self.data)
+        self.jump_corrected : bool = nr_jumps > 0
         
     @property
     def timestamp(self) -> np.ndarray:

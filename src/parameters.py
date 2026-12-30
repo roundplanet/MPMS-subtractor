@@ -4,7 +4,7 @@ All values of the calculation which can be changed, with their defaults. The set
 its pages from this list. Other programs change a value by
 
     from mpms_subtractor.parameters import current
-    current.jump_factor = 20
+    current.step_size = 3
 
 before a measurement is loaded.
 """
@@ -118,7 +118,23 @@ GROUPS : list[Group] = [
         Parameter("match_field", "Largest field difference", 2.0, 0.01, 10000, "Oe", 2,
                   "Sample scans without a background scan within this difference are left out."),
     ]),
-    Group("Jump correction", "A sudden step of the SQUID voltage inside of a scan is removed by moving all points on one side of it.", [
+    Group("Jump correction", "A sudden step of the SQUID voltage inside of an MPMS3 scan is removed. Its height is determined from the "
+          "points on both sides.", [
+        Parameter("step_size", "Smallest jump", 2.0, 0.1, 1e6, "\u00d7 average step", 2,
+                  "A step of the voltage is a jump if its difference to the steps around it is this many times larger than the\n"
+                  "average step of the scan. A very large value switches the correction off."),
+        Parameter("step_noise", "Smallest jump, relative to the noise", 20.0, 3, 1e6, "\u00d7 noise", 1,
+                  "The difference also has to be this many times larger than the usual scatter of the steps.\n"
+                  "Smaller values can mistake noise for a jump."),
+        Parameter("step_points", "Points on each side", 10, 4, 50, "", 0,
+                  "Number of points before and after the jump which are used to determine its height."),
+        Parameter("step_degree", "Degree of the polynomial", 4, 1, 6, "", 0, "Degree of the polynomial through these points."),
+        Parameter("step_neighbors", "Neighboring points", 1, 0, 5, "", 0,
+                  "Points directly before and after the jump can already be shifted. This number of them is replaced on each side."),
+        Parameter("voltage_limit", "Largest valid raw voltage", 500.0, 0.1, 1e6, "V", 1,
+                  "Points with a larger raw voltage are outside of the range of the electronics and are removed. Also used for the MPMS5."),
+    ]),
+    Group("Jump correction MPMS5", "Scans of the MPMS5 have fewer points. A jump is removed by extrapolating the points on one side.", [
         Parameter("jump_factor", "Smallest jump", 10.0, 1.5, 1e6, "\u00d7 average step", 1,
                   "Steps of the voltage which are this many times larger than the average step of the scan are corrected.\n"
                   "Smaller values find more jumps, but can also change real signals. A very large value switches the correction off."),
@@ -126,8 +142,6 @@ GROUPS : list[Group] = [
                   "Number of points next to the jump which are used to extrapolate the signal to its other side."),
         Parameter("jump_degree", "Degree of the polynomial", 2, 1, 5, "", 0,
                   "Degree of the polynomial through these points: 1 is a line, 2 a parabola."),
-        Parameter("voltage_limit", "Largest valid raw voltage", 500.0, 0.1, 1e6, "V", 1,
-                  "Points with a larger raw voltage are outside of the range of the electronics and are removed."),
     ]),
     Group("Background shift", "Estimation of the height difference between sample and background measurement. Only for the MPMS3.", [
         Parameter("max_shift", "Largest tested shift", 1.0, 0.1, 5, "mm", 2,

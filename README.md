@@ -112,9 +112,10 @@ The export always writes two files: `<name>.dat` with the moments and `<name>.rw
 
 - Density and molar mass are written into the header of the **loaded raw file**. Work on a copy if the
   original has to stay untouched.
-- Steps in the voltage which are ten times larger than the average step are corrected automatically. The
-  number of corrected scans is shown as *jump corrections*. This limit and those of the scan matching can be changed
-  in the settings.
+- Jumps of the voltage inside of a scan are corrected automatically. For the MPMS3, the height of a jump is
+  determined from the points on both sides, and points which were measured during the jump are replaced. The
+  number of corrected scans is shown as *jump corrections*. The limits of this
+  correction and of the scan matching can be changed in the settings.
 - The constants in `src/constants` belong to specific devices. Check them before evaluating data of
   another MPMS.
 
@@ -133,7 +134,7 @@ m = Measurement("sample.rw.dat", "background.rw.dat", device="MPMS3", direct_map
 m.temperature, m.field, m.moment_fixed_ctr  # K, Oe, emu
 ```
 
-All limits of the calculation are in `mpms_subtractor.parameters`, e.g. `parameters.current.jump_factor = 20` before
+All limits of the calculation are in `mpms_subtractor.parameters`, e.g. `parameters.current.step_size = 3` before
 loading. The program itself stores its settings separately, they do not change the results of other programs.
 
 The constants file of the device is used unless another one is given. This installation doesn't contain the program
