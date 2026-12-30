@@ -14,36 +14,18 @@ if TYPE_CHECKING:
 import numpy as np
     
 from PyQt6.QtCore import QPointF, Qt, QTimer, pyqtSignal
-from PyQt6.QtWidgets import QWidget, QVBoxLayout, QMenu
+from PyQt6.QtWidgets import QHBoxLayout, QMenu, QVBoxLayout, QWidget
 from PyQt6.QtGui import QActionGroup, QColor, QCursor, QPainter, QPen
 
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg as FigureCanvas
 from matplotlib.backends.backend_qtagg import NavigationToolbar2QT as NavigationToolbar
 
+from ..data.quantity import calculate_quantity, missing_property, quantity_label
+from .curveselection import CurveButton, curve_labels, distinct_colors
 from .datapointplotdialog import DatapointPlotDialog
 from .shiftactions import ShiftActions
 from .theme import curve_color, theme, update_toolbar_icons
-
-def is_missing(value : str | float | None) -> bool:
-    '''
-    Checks if a sample property from the file header is unusable for a conversion.
-
-    Parameters
-    ----------
-    value : str | float | None
-        The property, e.g. the mass, the density or the molar mass of the sample.
-
-    Returns
-    -------
-    bool
-        True if the value is not given, is not a number or is not positive.
-
-    '''
-    try:
-        return not float(value) > 0
-    except (TypeError, ValueError):
-        return True
 
 class MarkedCanvas(FigureCanvas):
     '''
@@ -73,7 +55,11 @@ class MarkedCanvas(FigureCanvas):
         scatter = self.marked_scatter
         if not self.ring_visible or scatter is None or scatter.axes is None or not scatter.get_visible():
             return None
-        x, y = scatter.axes.transData.transform(scatter.get_offsets()[self.marked_position])
+        # the derivative does not exist for each datapoint
+        offset = np.ma.filled(scatter.get_offsets()[self.marked_position], np.nan)
+        if not np.all(np.isfinite(offset)):
+            return None
+        x, y = scatter.axes.transData.transform(offset)
         if not scatter.axes.bbox.contains(x, y):
             return None
         return QPointF(x / self.device_pixel_ratio, self.height() - y / self.device_pixel_ratio)
@@ -108,6 +94,14 @@ class MeasurementDataplot(QWidget):
     magnetisation_mode : str
         The shown quantity: "moment", "moment mu bohr", "mass magnetisation", "molar
         magnetisation", or the susceptibilities "volume", "mass" and "molar".
+    times_temperature : bool
+        If the quantity is multiplied by the temperature.
+    derivative : bool
+        If the derivative against the temperature or the field is shown.
+    derivative_points : int
+        The number of neighbouring points for the derivative.
+    curve_button : CurveButton | None
+        Selects the curves, if this is the plot of one complete measurement.
     center_mode : str
         If the fits with a "free" or a "fixed" center are shown.
     color_indices : list[int] | None
@@ -137,6 +131,12 @@ class MeasurementDataplot(QWidget):
         self.magnetisation_mode = "moment"
         self.center_mode = "free"
         self.inverse = False
+        self.times_temperature = False
+        self.derivative = False
+        self.derivative_points = 3
+        # the susceptibility was selected by the program for the product with the temperature
+        self.automatic_quantity = False
+        self.values = {}
         self.log_x = False
         self.log_y = False
         
@@ -152,10 +152,15 @@ class MeasurementDataplot(QWidget):
         self.color_indices = color_indices if color_indices is not None else list(range(len(measurements)))
         self.marked = (None, 0)
         self.clicked_candidates = []
-        for measurement, index_map, label, color_index in zip(measurements, index_maps, labels, self.color_indices):
-            self.plot_measurement_data(measurement, index_map, label, color_index)
-        if any(labels):
-            self.__init_legend__()
+        self.curve_button = None
+        if len(measurements) == 1 and index_maps[0] is None:
+            self.own_color = self.color_indices[0]
+            self.curve_button = CurveButton(measurements[0])
+            self.curve_button.selection_changed.connect(self.show_selected_curves)
+            self.curve_button.kind_clicked.connect(
+                lambda kind: (self.moment_T_action if kind == "T" else self.moment_H_action).trigger())
+            self.toolbar_layout.addWidget(self.curve_button)
+        self.__replot__()
         
         self.figure_canvas.mpl_connect("pick_event", self.actionClick)
         self.figure_canvas.mpl_connect("button_press_event", self.actionClick2)
@@ -170,17 +175,16 @@ class MeasurementDataplot(QWidget):
         # a click into the plot activates the arrow keys
         self.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
         
+        update_toolbar_icons(self.toolbar)
         layout = QVBoxLayout()
-        layout.addWidget(self.toolbar)
+        self.toolbar_layout = QHBoxLayout()
+        self.toolbar_layout.addWidget(self.toolbar, 1)
+        layout.addLayout(self.toolbar_layout)
         layout.addWidget(self.figure_canvas)
         self.setLayout(layout)
         
         self.ax = self.figure.add_subplot(111)
-        self.ax.yaxis.set_major_formatter('{x:.2e}')
-        self.ax.set_xlabel("Temperature [K]")
-        self.ax.set_ylabel("Magnetisation [emu]")
         self.figure.set_layout_engine("tight")
-        #self.figure_canvas.draw()
         
     def __init_legend__(self):
         '''
@@ -196,6 +200,68 @@ class MeasurementDataplot(QWidget):
             self.map_legend_to_scatter[handler] = scatter
         
         
+    def __values__(self, measurement):
+        '''
+        The coordinates of all datapoints of a measurement in the current quantity. They are
+        kept until the plot is drawn again, because several curves can belong to a measurement.
+
+        Returns
+        -------
+        tuple[np.ndarray, np.ndarray]
+            The temperatures or fields and the values.
+
+        '''
+        if id(measurement) not in self.values:
+            x = measurement.temperature if self.temperature_dependent else measurement.field
+            y = calculate_quantity(measurement, self.magnetisation_mode, self.center_mode, self.times_temperature,
+                                   self.inverse, self.__derivative_axis__(), self.derivative_points)
+            self.values[id(measurement)] = x, y
+        return self.values[id(measurement)]
+    
+    def __derivative_axis__(self):
+        '''
+        "T" or "H" for the derivative, None if it is not shown.
+        '''
+        return ("T" if self.temperature_dependent else "H") if self.derivative else None
+    
+    def position(self, measurement, index):
+        '''
+        The coordinates of a datapoint in the current quantity.
+
+        Parameters
+        ----------
+        measurement : Measurement
+            The measurement of the datapoint.
+        index : int
+            The number of the datapoint.
+
+        Returns
+        -------
+        tuple[float, float]
+            The coordinates, nan if the derivative is not defined.
+
+        '''
+        x, y = self.__values__(measurement)
+        return x[index], y[index]
+    
+    def shows_measurement(self, measurement):
+        '''
+        If this is the plot of the complete measurement, also if only some curves are ticked.
+        '''
+        return self.curve_button is not None and self.curve_button.measurement is measurement
+    
+    def show_selected_curves(self):
+        '''
+        Shows the ticked curves of the measurement, or all datapoints without a tick.
+        '''
+        entries = self.curve_button.selected_entries()
+        number = max(1, len(entries))
+        self.measurements = [self.curve_button.measurement] * number
+        self.index_maps = [entry.curve.indices for entry in entries] or [None]
+        self.labels = curve_labels(entries) or [None]
+        self.color_indices = distinct_colors(number) if number > 1 else [self.own_color]
+        self.__replot__()
+    
     def plot_measurement_data(self, measurement, index_map, label=None, color_index=0):
         '''
         Draws a measurement in the currently selected quantity.
@@ -214,53 +280,9 @@ class MeasurementDataplot(QWidget):
         '''
         index_map : np.ndarray = index_map if index_map is not None else np.arange(len(measurement))
         
-        if self.temperature_dependent:
-            x = measurement.temperature_subset(index_map)
-        else:
-            x = measurement.field_subset(index_map)
-            
-        if self.magnetisation_mode == "moment":
-            if self.center_mode == "free":
-                y = measurement.moment_subset(index_map)
-            elif self.center_mode == "fixed":
-                y = measurement.moment_fixed_ctr_subset(index_map)
-        elif self.magnetisation_mode == "moment mu bohr":
-            if self.center_mode == "free":
-                y = measurement.moment_subset(index_map)
-            elif self.center_mode == "fixed":
-                y = measurement.moment_fixed_ctr_subset(index_map)
-            # 1 mu_B per formula unit corresponds to 5585 emu/mol; the mass is given in mg
-            y = 1000 * y * float(measurement.sample_rdf.sample_molar_mass) / (float(measurement.sample_rdf.sample_mass) * 5585)
-        elif self.magnetisation_mode == "mass magnetisation":
-            if self.center_mode == "free":
-                y = measurement.moment_subset(index_map)
-            elif self.center_mode == "fixed":
-                y = measurement.moment_fixed_ctr_subset(index_map)
-            y = 1000 * y / float(measurement.sample_rdf.sample_mass)
-        elif self.magnetisation_mode == "molar magnetisation":
-            if self.center_mode == "free":
-                y = measurement.moment_subset(index_map)
-            elif self.center_mode == "fixed":
-                y = measurement.moment_fixed_ctr_subset(index_map)
-            y = y / (float(measurement.sample_rdf.sample_mass) / (1000 * float(measurement.sample_rdf.sample_molar_mass)))
-        elif self.magnetisation_mode == "volume":
-            if self.center_mode == "free":
-                y = measurement.volume_susceptibility_subset(index_map)
-            elif self.center_mode == "fixed":
-                y = measurement.volume_susceptibility_fixed_ctr_subset(index_map)
-        elif self.magnetisation_mode == "mass":
-            if self.center_mode == "free":
-                y = measurement.mass_susceptibility_subset(index_map)
-            elif self.center_mode == "fixed":
-                y = measurement.mass_susceptibility_fixed_ctr_subset(index_map)
-        elif self.magnetisation_mode == "molar":
-            if self.center_mode == "free":
-                y = measurement.molar_susceptibility_subset(index_map)
-            elif self.center_mode == "fixed":
-                y = measurement.molar_susceptibility_fixed_ctr_subset(index_map)
-            
-        artist = self.ax.scatter(x,
-                                 1/y if self.inverse else y,
+        x, y = self.__values__(measurement)
+        artist = self.ax.scatter(x[index_map],
+                                 y[index_map],
                                  label = label,
                                  color = curve_color(color_index),
                                  picker = True)
@@ -290,11 +312,13 @@ class MeasurementDataplot(QWidget):
         mode = self.magnetisation_mode
         self.measurements, self.index_maps = measurements, index_maps
         self.labels, self.color_indices = labels, color_indices
+        automatic = self.automatic_quantity
         self.magnetisation_mode = "moment"
         self.moment_action.setChecked(True)
         if mode != "moment":
             # checks the sample properties
             self.action_dic[mode].trigger()
+            self.automatic_quantity = automatic and self.magnetisation_mode == mode
         if self.magnetisation_mode == "moment":
             self.__replot__()
     
@@ -308,13 +332,16 @@ class MeasurementDataplot(QWidget):
             The plot with the wanted settings.
 
         '''
-        for name in ("temperature_dependent", "center_mode", "magnetisation_mode", "inverse", "log_x", "log_y"):
+        for name in ("temperature_dependent", "center_mode", "magnetisation_mode", "inverse", "log_x", "log_y",
+                     "times_temperature", "derivative", "derivative_points", "automatic_quantity"):
             setattr(self, name, getattr(other, name))
         (self.moment_T_action if self.temperature_dependent else self.moment_H_action).setChecked(True)
         (self.free_center_action if self.center_mode == "free" else self.fixed_center_action).setChecked(True)
         self.action_dic[self.magnetisation_mode].setChecked(True)
         for action, checked in ((self.inverse_action, self.inverse), (self.log_x_action, self.log_x),
-                                (self.log_y_action, self.log_y)):
+                                (self.log_y_action, self.log_y), (self.times_T_action, self.times_temperature),
+                                (self.derivative_action, self.derivative),
+                                (self.points_actions[self.derivative_points], True)):
             action.setChecked(checked)
         self.__replot__()
     
@@ -322,6 +349,7 @@ class MeasurementDataplot(QWidget):
         '''
         Clears the axes and draws everything again after a setting was changed.
         '''
+        self.values = {}
         self.ax.cla()
         if self.log_x:
             self.ax.set_xscale('log')
@@ -338,41 +366,8 @@ class MeasurementDataplot(QWidget):
             self.ax.set_xlabel("Temperature [K]")
         else:
             self.ax.set_xlabel("Field [Oe]")
-        if self.magnetisation_mode == "moment":
-            if self.inverse:
-                self.ax.set_ylabel("Inverse magnetisation [1/emu]")
-            else:
-                self.ax.set_ylabel("Magnetisation [emu]")
-        elif self.magnetisation_mode == "moment mu bohr":
-            if self.inverse:
-                self.ax.set_ylabel(r"Inverse magnetisation [f.u./$\mu_B$]")
-            else:
-                self.ax.set_ylabel(r"Magnetisation [$\mu_B$/f.u.]")
-        elif self.magnetisation_mode == "mass magnetisation":
-            if self.inverse:
-                self.ax.set_ylabel("Inverse magnetisation [g/emu]")
-            else:
-                self.ax.set_ylabel("Magnetisation [emu/g]")
-        elif self.magnetisation_mode == "molar magnetisation":
-            if self.inverse:
-                self.ax.set_ylabel("Inverse magnetisation [mol/emu]")
-            else:
-                self.ax.set_ylabel("Magnetisation [emu/mol]")
-        elif self.magnetisation_mode == "volume":
-            if self.inverse:
-                self.ax.set_ylabel("Inverse susceptibility [cm^3/emu]")
-            else:
-                self.ax.set_ylabel("Susceptibility [emu/cm^3]")
-        elif self.magnetisation_mode == "mass":
-            if self.inverse:
-                self.ax.set_ylabel("Inverse mass susceptibility [g/emu]")
-            else:
-                self.ax.set_ylabel("Mass susceptibility [emu/g]")
-        elif self.magnetisation_mode == "molar":
-            if self.inverse:
-                self.ax.set_ylabel("Inverse molar susceptibility [mol/emu]")
-            else:
-                self.ax.set_ylabel("Molar susceptibility [emu/mol]")
+        self.ax.set_ylabel(quantity_label(self.magnetisation_mode, self.times_temperature, self.inverse,
+                                          self.__derivative_axis__()))
         
         for measurement, index_map, label, color_index in zip(self.measurements, self.index_maps, self.labels, self.color_indices):
             self.plot_measurement_data(measurement, index_map, label, color_index)
@@ -402,6 +397,8 @@ class MeasurementDataplot(QWidget):
         zoomed = not (self.ax.get_autoscalex_on() and self.ax.get_autoscaley_on())
         limits = self.ax.get_xlim(), self.ax.get_ylim()
         update_toolbar_icons(self.toolbar)
+        if self.curve_button is not None:
+            self.curve_button.update_theme()
         self.figure.clear()
         self.figure.set_facecolor(theme()["plot"])
         self.ax = self.figure.add_subplot(111)
@@ -555,26 +552,24 @@ class MeasurementDataplot(QWidget):
         self.moment_action = self.popMenu.addAction("magnetisation")
         self.moment_action.setCheckable(True)
         self.moment_action.setChecked(True)
-        self.moment_action.triggered.connect(self.plot_magnetic_moment)
+        self.moment_action.triggered.connect(lambda: self.set_quantity("moment"))
         self.moment_mu_bohr_action = self.popMenu.addAction("magnetisation [\u03BC_B/f.u.]")
         self.moment_mu_bohr_action.setCheckable(True)
-        self.moment_mu_bohr_action.triggered.connect(self.plot_moment_mu_bohr)
-        #self.moment_action.setChecked(True)
-        #self.moment_action.triggered.connect(self.plot_magnetic_moment)
+        self.moment_mu_bohr_action.triggered.connect(lambda: self.set_quantity("moment mu bohr"))
         self.mass_magnetisation_action = self.popMenu.addAction("mass magnetisation")
         self.mass_magnetisation_action.setCheckable(True)
-        self.mass_magnetisation_action.triggered.connect(self.plot_mass_magnetisation)
+        self.mass_magnetisation_action.triggered.connect(lambda: self.set_quantity("mass magnetisation"))
         self.molar_magnetisation_action = self.popMenu.addAction("molar magnetisation")
         self.molar_magnetisation_action.setCheckable(True)
-        self.molar_magnetisation_action.triggered.connect(self.plot_molar_magnetisation)
+        self.molar_magnetisation_action.triggered.connect(lambda: self.set_quantity("molar magnetisation"))
         self.volume_x_action = self.popMenu.addAction("volume susceptibility")
-        self.volume_x_action.triggered.connect(self.plot_volume_susceptibility)
+        self.volume_x_action.triggered.connect(lambda: self.set_quantity("volume"))
         self.volume_x_action.setCheckable(True)
         self.mass_x_action = self.popMenu.addAction("mass susceptibility")
-        self.mass_x_action.triggered.connect(self.plot_mass_susceptibility)
+        self.mass_x_action.triggered.connect(lambda: self.set_quantity("mass"))
         self.mass_x_action.setCheckable(True)
         self.molar_x_action = self.popMenu.addAction("molar susceptibility")
-        self.molar_x_action.triggered.connect(self.plot_molar_susceptibility)
+        self.molar_x_action.triggered.connect(lambda: self.set_quantity("molar"))
         self.molar_x_action.setCheckable(True)
         self.action_dic = {"moment" : self.moment_action,
                            "moment mu bohr" : self.moment_mu_bohr_action,
@@ -593,6 +588,23 @@ class MeasurementDataplot(QWidget):
         action_group.addAction(self.molar_x_action)
         
         self.popMenu.addSeparator()
+        
+        self.times_T_action = self.popMenu.addAction("multiply by T (\u03C7T or MT)")
+        self.times_T_action.setCheckable(True)
+        self.times_T_action.triggered.connect(self.plot_times_temperature)
+        self.derivative_action = self.popMenu.addAction("derivative (d/dT or d/dH)")
+        self.derivative_action.setCheckable(True)
+        self.derivative_action.triggered.connect(self.plot_derivative)
+        self.points_menu = self.popMenu.addMenu("smooth the derivative")
+        self.points_actions = {}
+        action_group = QActionGroup(self)
+        for points in (3, 5, 9, 15):
+            action = self.points_menu.addAction("off" if points == 3 else "over {} points".format(points))
+            action.setCheckable(True)
+            action.setChecked(points == self.derivative_points)
+            action.triggered.connect(lambda checked, points=points: self.set_derivative_points(points))
+            action_group.addAction(action)
+            self.points_actions[points] = action
         
         self.inverse_action = self.popMenu.addAction("inverse")
         self.inverse_action.setCheckable(True)
@@ -619,110 +631,105 @@ class MeasurementDataplot(QWidget):
         Plots against the temperature.
         '''
         self.temperature_dependent = True
-        self.__replot__()
+        self.__axis_changed__()
         
     def plot_m_H(self, event):
         '''
         Plots against the field.
         '''
         self.temperature_dependent = False
-        self.__replot__()
+        self.__axis_changed__()
         
-    def plot_magnetic_moment(self, event):
+    def __axis_changed__(self):
         '''
-        Shows the magnetic moment in emu.
+        Shows the curves which belong to the new axis.
         '''
-        self.magnetisation_mode = "moment"
-        self.__replot__()
+        if self.curve_button is not None:
+            self.curve_button.set_kind("T" if self.temperature_dependent else "H")
+            self.show_selected_curves()
+        else:
+            self.__replot__()
+        self.__check_derivative__()
         
-    def plot_moment_mu_bohr(self, event):
+    def __report__(self, text):
         '''
-        Shows the moment in Bohr magnetons per formula unit, if mass and molar mass are
-        known.
+        Writes a message to the log.
+        '''
+        self.window()._console.append("> " + text)
+        
+    def set_quantity(self, quantity):
+        '''
+        Shows another quantity, if the needed properties of all samples are known.
+
+        Parameters
+        ----------
+        quantity : str
+            A name in QUANTITIES, e.g. "moment" or "molar".
 
         '''
         for measurement in self.measurements:
-            if is_missing(measurement.sample_rdf.sample_molar_mass):
-                self.window()._console.append("> No molar mass is specified in measurement '{}'".format(measurement.name))
+            missing = missing_property(measurement, quantity)
+            if missing is not None:
+                self.__report__("No {} is specified in measurement '{}'".format(missing, measurement.name))
                 self.action_dic[self.magnetisation_mode].setChecked(True)
                 return
-            if is_missing(measurement.sample_rdf.sample_mass):
-                self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
-                self.action_dic[self.magnetisation_mode].setChecked(True)
-                return
-        self.magnetisation_mode = "moment mu bohr"
+        self.automatic_quantity = False
+        self.magnetisation_mode = quantity
         self.__replot__()
         
-    def plot_mass_magnetisation(self, event):
+    def plot_times_temperature(self, checked):
         '''
-        Shows the moment per mass, if the mass is known.
+        Multiplies the quantity by the temperature. Instead of the moment, the susceptibility is
+        used if the needed properties of all samples are known.
+
+        Parameters
+        ----------
+        checked : bool
+            False to show the quantity itself again.
+
         '''
-        for measurement in self.measurements:
-            if is_missing(measurement.sample_rdf.sample_mass):
-                self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
-                self.action_dic[self.magnetisation_mode].setChecked(True)
-                return
-        self.magnetisation_mode = "mass magnetisation"
+        self.times_temperature = checked
+        if checked and self.magnetisation_mode == "moment":
+            known = [quantity for quantity in ("molar", "mass", "volume")
+                     if all(missing_property(measurement, quantity) is None for measurement in self.measurements)]
+            if len(known) > 0:
+                self.magnetisation_mode = known[0]
+                self.automatic_quantity = True
+            else:
+                self.__report__("Without the sample mass, the moment instead of the susceptibility is multiplied by T")
+        elif not checked and self.automatic_quantity:
+            self.magnetisation_mode = "moment"
+            self.automatic_quantity = False
+        self.action_dic[self.magnetisation_mode].setChecked(True)
         self.__replot__()
         
-    def plot_molar_magnetisation(self, event):
+    def plot_derivative(self, checked):
         '''
-        Shows the moment per mol, if mass and molar mass are known.
+        Shows the derivative of the quantity against the temperature or the field.
+
+        Parameters
+        ----------
+        checked : bool
+            False to show the quantity itself again.
+
         '''
-        for measurement in self.measurements:
-            if is_missing(measurement.sample_rdf.sample_molar_mass):
-                self.window()._console.append("> No molar mass is specified in measurement '{}'".format(measurement.name))
-                self.action_dic[self.magnetisation_mode].setChecked(True)
-                return
-            if is_missing(measurement.sample_rdf.sample_mass):
-                self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
-                self.action_dic[self.magnetisation_mode].setChecked(True)
-                return
-        self.magnetisation_mode = "molar magnetisation"
+        self.derivative = checked
         self.__replot__()
+        self.__check_derivative__()
         
-    def plot_volume_susceptibility(self, event):
+    def __check_derivative__(self):
         '''
-        Shows the volume susceptibility M/H, if mass and density are known.
+        Explains an empty plot if there are no curves for the derivative.
         '''
-        for measurement in self.measurements:
-            if is_missing(measurement.sample_rdf.sample_density):
-                self.window()._console.append("> No density is specified in measurement '{}'".format(measurement.name))
-                self.action_dic[self.magnetisation_mode].setChecked(True)
-                return
-            if is_missing(measurement.sample_rdf.sample_mass):
-                self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
-                self.action_dic[self.magnetisation_mode].setChecked(True)
-                return
-        self.magnetisation_mode = "volume"
-        self.__replot__()
+        if self.derivative and len(self.measurements) > 0 and \
+                not any(np.isfinite(self.__values__(measurement)[1]).any() for measurement in self.measurements):
+            self.__report__("No M({}) curve was recognised for the derivative".format(self.__derivative_axis__()))
         
-    def plot_mass_susceptibility(self, event):
+    def set_derivative_points(self, points):
         '''
-        Shows the mass susceptibility M/H, if the mass is known.
+        Changes the number of neighbouring points for the derivative.
         '''
-        for measurement in self.measurements:
-            if is_missing(measurement.sample_rdf.sample_mass):
-                self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
-                self.action_dic[self.magnetisation_mode].setChecked(True)
-                return
-        self.magnetisation_mode = "mass"
-        self.__replot__()
-        
-    def plot_molar_susceptibility(self, event):
-        '''
-        Shows the molar susceptibility M/H, if mass and molar mass are known.
-        '''
-        for measurement in self.measurements:
-            if is_missing(measurement.sample_rdf.sample_molar_mass):
-                self.window()._console.append("> No molar mass is specified in measurement '{}'".format(measurement.name))
-                self.action_dic[self.magnetisation_mode].setChecked(True)
-                return
-            if is_missing(measurement.sample_rdf.sample_mass):
-                self.window()._console.append("> No sample mass is specified in measurement '{}'".format(measurement.name))
-                self.action_dic[self.magnetisation_mode].setChecked(True)
-                return
-        self.magnetisation_mode = "molar"
+        self.derivative_points = points
         self.__replot__()
         
     def plot_free_center(self, event):

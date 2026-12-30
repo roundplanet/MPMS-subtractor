@@ -307,6 +307,10 @@ class FileCollapsibleWidget(QFrame):
             dataplot = plot_window.measurement_dataplot
             for dialog in list(dataplot.dialogs):
                 dialog.close()
+            if dataplot.shows_measurement(self.measurement):
+                dataplot.curve_button.update_curves()
+                dataplot.show_selected_curves()
+                continue
             for i, (measurement, index_map) in enumerate(zip(dataplot.measurements, dataplot.index_maps)):
                 if measurement is self.measurement and index_map is not None:
                     # plots of a subset keep their datapoints, identified by the unchanged sample scans

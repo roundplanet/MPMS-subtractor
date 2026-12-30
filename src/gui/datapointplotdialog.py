@@ -334,61 +334,16 @@ class DatapointPlotDialog(QDialog):
              anymore.
 
          '''
-         if self.parent.temperature_dependent:
-             x = datapoint.sample_rdp.temperature
-         else:
-             x = datapoint.sample_rdp.field
-             
-         mass = self.measurement.sample_rdf.sample_mass
-         density = self.measurement.sample_rdf.sample_density
-         molar_mass = self.measurement.sample_rdf.sample_molar_mass
-         if self.parent.magnetisation_mode == "moment":
-             if self.parent.center_mode == "free":
-                 y = datapoint.datapoint_result["moment"]
-             elif self.parent.center_mode == "fixed":
-                 y = datapoint.datapoint_result["moment_fixed_ctr"]
-         elif self.parent.magnetisation_mode == "moment mu bohr":
-             if self.parent.center_mode == "free":
-                 y = datapoint.datapoint_result["moment"]
-             elif self.parent.center_mode == "fixed":
-                 y = datapoint.datapoint_result["moment_fixed_ctr"]
-             y = 1000 * y * float(self.measurement.sample_rdf.sample_molar_mass) / (float(self.measurement.sample_rdf.sample_mass) * 5585)
-         elif self.parent.magnetisation_mode == "mass magnetisation":
-             if self.parent.center_mode == "free":
-                 y = datapoint.datapoint_result["moment"]
-             elif self.parent.center_mode == "fixed":
-                 y = datapoint.datapoint_result["moment_fixed_ctr"]
-             y = 1000 * y / float(self.measurement.sample_rdf.sample_mass)
-         elif self.parent.magnetisation_mode == "molar magnetisation":
-             if self.parent.center_mode == "free":
-                 y = datapoint.datapoint_result["moment"]
-             elif self.parent.center_mode == "fixed":
-                 y = datapoint.datapoint_result["moment_fixed_ctr"]
-             y = 1000 * y / (float(self.measurement.sample_rdf.sample_mass) / float(self.measurement.sample_rdf.sample_molar_mass))
-         elif self.parent.magnetisation_mode == "volume":
-             if self.parent.center_mode == "free":
-                 y = datapoint.convert_to_volume_susceptibility(mass, density)
-             elif self.parent.center_mode == "fixed":
-                 y = datapoint.convert_to_volume_susceptibility(mass, density, False)
-         elif self.parent.magnetisation_mode == "mass":
-             if self.parent.center_mode == "free":
-                 y = datapoint.convert_to_mass_susceptibility(mass)
-             elif self.parent.center_mode == "fixed":
-                 y = datapoint.convert_to_mass_susceptibility(mass, False)
-         elif self.parent.magnetisation_mode == "molar":
-             if self.parent.center_mode == "free":
-                 y = datapoint.convert_to_molar_susceptibility(mass, molar_mass)
-             elif self.parent.center_mode == "fixed":
-                 y = datapoint.convert_to_molar_susceptibility(mass, molar_mass, False)
-         if self.parent.inverse:
-            y = 1 / y
-            
+         x, y = self.parent.position(self.measurement, self.index_map[index])
          if self.scatter_items[direction] is not None and delete_old_point:
              self.scatter_items[direction].remove()
-         self.scatter_items[direction] = self.parent.ax.scatter(x, y, c="r")
          if self.annotate_items[direction] is not None and delete_old_point:
              self.annotate_items[direction].remove()
-         self.annotate_items[direction] = self.parent.ax.annotate(str(index), (x, y))
+         self.scatter_items[direction] = self.annotate_items[direction] = None
+         # e.g. the derivative does not exist outside of a curve
+         if np.isfinite(x) and np.isfinite(y):
+             self.scatter_items[direction] = self.parent.ax.scatter(x, y, c="r")
+             self.annotate_items[direction] = self.parent.ax.annotate(str(index), (x, y))
          self.parent.figure_canvas.draw_idle()
         
     def __print_datapoint_info__(self, datapoint, index, direction):
@@ -702,10 +657,10 @@ class DatapointPlotDialog(QDialog):
         '''
         Removes the red markers from the parent plot when the dialog is closed.
         '''
-        for scatter_item in self.scatter_items.values():
-            scatter_item.remove()
-        for annotate_item in self.annotate_items.values():
-            annotate_item.remove()
+        for item in (*self.scatter_items.values(), *self.annotate_items.values()):
+            # there is no marker where the shown quantity is not defined
+            if item is not None:
+                item.remove()
         self.parent.dialogs.remove(self)
         self.parent.figure_canvas.draw_idle()
         

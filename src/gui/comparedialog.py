@@ -13,72 +13,9 @@ from PyQt6.QtWidgets import (QAbstractItemView, QButtonGroup, QComboBox, QDialog
                              QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from ..data.curves import Curve, find_curves
+from .curveselection import ITEM_DATA, CurveEntry, curve_labels, distinct_colors, range_text
 from .measurementdataplot import MeasurementDataplot
 from .theme import curve_color, legend_symbol, text_label, theme
-
-ITEM_DATA = Qt.ItemDataRole.UserRole
-
-def number_text(value : float) -> str:
-    '''
-    Writes a temperature or a field without the small deviations from its setpoint.
-    '''
-    if abs(value) >= 10000:
-        value = round(value, -1)
-    elif abs(value) >= 20:
-        value = round(value)
-    text = "{:.2f}".format(value) if abs(value) < 20 else "{:.0f}".format(value)
-    # 2.00 and 1.99 are both 2
-    if abs(value) < 20 and abs(value - round(value)) < 0.015:
-        text = "{:.0f}".format(value)
-    return "0" if text in ("-0", "-0.00") else text.rstrip("0") if "." in text else text
-
-def range_text(values : np.ndarray, unit : str) -> str:
-    '''
-    Writes the smallest and largest value, or only one if they are the same.
-    '''
-    low, high = number_text(np.min(values)), number_text(np.max(values))
-    return "{} {}".format(low, unit) if low == high else "{} to {} {}".format(low, high, unit)
-
-def short_name(measurement) -> str:
-    '''
-    The name of a measurement without the file extension.
-    '''
-    return re.sub(r"(\.rw)?\.dat$|(\.dc)?\.raw$", "", measurement.name)
-
-class CurveEntry:
-    '''
-    A curve in the list.
-
-    Attributes
-    ----------
-    measurement : Measurement
-        The measurement of the curve.
-    curve : Curve
-        The datapoints of the curve.
-    value : str
-        The constant temperature or field, or the description of a range selected by hand.
-    label : str | None
-        The legend entry written by the user, None for the automatic one.
-
-    '''
-    def __init__(self, measurement, curve : Curve, value : str = "") -> None:
-        self.measurement = measurement
-        self.curve = curve
-        self.value = value or {"T": number_text(curve.constant) + " Oe", "H": number_text(curve.constant) + " K",
-                               "": "Single points"}[curve.kind]
-        self.label = None
-
-    def details(self) -> str:
-        '''
-        The range and the number of datapoints.
-        '''
-        T = self.measurement.temperature_subset(self.curve.indices)
-        H = self.measurement.field_subset(self.curve.indices)
-        parts = [range_text(H, "Oe")] if self.curve.kind == "H" else [range_text(T, "K")]
-        # the temperature was not stable, e.g. while helium was refilled
-        if self.curve.kind == "H" and np.ptp(T) > max(0.2, 0.04 * self.curve.constant):
-            parts.append("at " + range_text(T, "K"))
-        return ", ".join(parts + ["{} points".format(len(self.curve.indices))])
 
 class RangeDialog(QDialog):
     '''
@@ -458,19 +395,9 @@ class CompareDialog(QDialog):
 
     def labels(self) -> list[str]:
         '''
-        The legend entries: the constant temperature or field and, only where it is needed to
-        distinguish the curves, also the measurement, the direction or a number.
+        The legend entries, see curve_labels.
         '''
-        entries = self.selected_entries()
-        several = len({id(entry.measurement) for entry in entries}) > 1
-        automatic = [(short_name(entry.measurement) + ", " if several else "") + entry.value for entry in entries]
-        directions = {text: {entry.curve.direction for entry, other in zip(entries, automatic) if other == text}
-                      for text in automatic}
-        automatic = [text + ", " + entry.curve.direction if len(directions[text]) > 1 and entry.curve.direction != "" else text
-                     for entry, text in zip(entries, automatic)]
-        numbered = [text + " ({})".format(automatic[:i + 1].count(text)) if automatic.count(text) > 1 else text
-                    for i, text in enumerate(automatic)]
-        return [text if entry.label is None else entry.label for entry, text in zip(entries, numbered)]
+        return curve_labels(self.selected_entries())
 
     def color_indices(self) -> list[int | float]:
         '''
@@ -481,9 +408,7 @@ class CompareDialog(QDialog):
         own = [self.colors.get(id(entry.measurement)) for entry in entries]
         if None not in own and len(set(own)) == len(own):
             return own
-        if len(entries) <= len(theme()["curves"]):
-            return list(range(len(entries)))
-        return [i / (len(entries) - 1) for i in range(len(entries))]
+        return distinct_colors(len(entries))
 
     def update_selection(self) -> None:
         '''

@@ -478,7 +478,7 @@ class MainWindow(QMainWindow):
         for sub in self.mdiArea.subWindowList():
             plot = sub.measurement_dataplot
             # not a comparison with only a part of the datapoints
-            if len(plot.measurements) == 1 and plot.measurements[0] is measurement and plot.index_maps[0] is None:
+            if plot.shows_measurement(measurement):
                 self.mdiArea.setActiveSubWindow(sub)
                 break
         else:

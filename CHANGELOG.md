@@ -23,6 +23,7 @@
 ### Fixed
 
 - A new background file which could not be read left the measurement in an unusable state.
+- Zoom and move in the toolbar of a plot were not visibly highlighted while they are active.
 - The number format of the y-axis was lost after changing the shown quantity.
 - A double click on overlapping measurements opened one window for each of them.
 - The export could overwrite the loaded raw data without asking.
@@ -57,6 +58,11 @@
 
 - The shift of the background, e.g. of a pressure cell mounted at a different height, can be changed in the panel
   on the right. It belongs to one measurement, and the raw files are not changed.
+- *Multiply by T* in the menu of a plot shows the susceptibility times the temperature, or the moment times the
+  temperature if the mass of the sample is not known.
+- *Derivative* in the menu of a plot shows the derivative of each quantity against the temperature or the field.
+  It is calculated separately for each recognised curve and can be smoothed.
+- *Curves* above the plot of a single measurement selects which of its M(T) or M(H) curves are shown.
 - A right click on a plot switches between *no shift* (original data) and *shift applied* (corrected data).
 - The calculation can be installed and used in other programs as the package `mpms_subtractor`, see `README.md`.
 - Exported files contain the shift of the exported results as `BACKGROUND_SHIFT`. Their header is therefore one line longer.

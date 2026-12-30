@@ -28,6 +28,7 @@ Please do not commit measurement files or copyrighted manuals.
 | `src/data` | File readers and data model |
 | `src/gui` | Windows and dialogs, with the Qt Designer layouts in `ui_files` |
 | `src/data/curves.py` | Recognition of the M(T) and M(H) curves of a measurement |
+| `src/data/quantity.py` | The quantities of the plots, e.g. the susceptibility times T or a derivative, and their units |
 | `src/gui/theme.py` | Colours, style sheet and symbols of both themes |
 | `src/gui/settings.py` | Stored settings; their window is in `settingsdialog.py` |
 | `src/__init__.py` | What other programs can use. `src` is installed with the name `mpms_subtractor`, without `src/gui` |

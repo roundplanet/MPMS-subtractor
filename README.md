@@ -63,6 +63,18 @@ To see messages in a console, double click `start.bat` instead, or run
    Right click on the plot to switch between *no shift* (original data) and *shift applied* (corrected data).
    The export contains the shown results. Use the moment with the free center for shifted backgrounds.
 
+*Curves* above the plot of a measurement lists its recognised M(T) and M(H) curves. Ticked curves are shown in their
+own colours, without a tick all datapoints are shown.
+
+The menu of the right click also contains:
+
+- *multiply by T*: the susceptibility times the temperature (the molar one if mass and molar mass are known, otherwise
+  the mass susceptibility). Without the sample mass it is the moment times the temperature. Another quantity can be
+  selected afterwards.
+- *derivative*: against the temperature for M(T), or against the field for M(H), also of the inverse or of the
+  quantity times the temperature. Repeated scans at the same temperature are averaged first. *smooth the derivative*
+  fits a parabola to more neighbouring points, which reduces the noise but makes peaks lower and broader.
+
 *Compare* splits the measurements into their single curves, e.g. M(T) at 100 Oe or M(H) at 2 K, and combines the
 ticked ones in a common plot:
 

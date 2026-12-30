@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from ..calculation.derivative import derivative
+
 # fewer points are not a curve
 MIN_POINTS : int = 4
 
@@ -204,3 +206,71 @@ def find_curves(T : np.ndarray, H : np.ndarray) -> list[Curve]:
     if len(single) > 0:
         curves.append(Curve("", np.array(single)))
     return curves
+
+def __field_branches__(H : np.ndarray) -> list[np.ndarray]:
+    '''
+    Splits a field sweep at its turning points, because the moment of both directions can be
+    different.
+
+    Parameters
+    ----------
+    H : np.ndarray
+        The fields of the sweep.
+
+    Returns
+    -------
+    list[np.ndarray]
+        The positions of the points of each branch. A turning point belongs to both.
+
+    '''
+    branches, start, turn, direction = [], 0, 0, 0
+    for i in range(1, len(H)):
+        step = H[i] - H[turn]
+        if abs(step) <= 2:
+            continue
+        if direction * step < 0:
+            branches.append(np.arange(start, turn + 1))
+            start = turn
+        direction, turn = np.sign(step), i
+    return branches + [np.arange(start, len(H))]
+
+def curve_derivative(T : np.ndarray, H : np.ndarray, y : np.ndarray, kind : str = "T", points : int = 3) -> np.ndarray:
+    '''
+    Calculates the derivative of a quantity against the temperature or the field. The curves of
+    the measurement are treated separately, so that there is no derivative between them.
+
+    Parameters
+    ----------
+    T : np.ndarray
+        The temperatures of all datapoints in K, in the order of the measurement.
+    H : np.ndarray
+        The fields of all datapoints in Oe.
+    y : np.ndarray
+        The quantity, e.g. the moment of all datapoints.
+    kind : str
+        "T" for the derivative against the temperature, "H" for the field.
+    points : int
+        See derivative.
+
+    Returns
+    -------
+    np.ndarray
+        The derivative of each datapoint, nan outside of the curves of this kind.
+
+    '''
+    T, H, y = (np.asarray(values, dtype=float) for values in (T, H, y))
+    result = np.full(len(y), np.nan)
+    for curve in find_curves(T, H):
+        if curve.kind != kind:
+            continue
+        if kind == "T":
+            x = T[curve.indices]
+            result[curve.indices] = derivative(x, y[curve.indices], points, 0.001 + 5e-5 * np.abs(x))
+            continue
+        for branch in __field_branches__(H[curve.indices]):
+            part = curve.indices[branch]
+            values = derivative(H[part], y[part], points, 0.1 + 1e-5 * np.abs(H[part]))
+            # the turning point keeps the value of the first branch
+            new = np.isnan(result[part])
+            result[part[new]] = values[new]
+    return result
