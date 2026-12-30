@@ -47,6 +47,7 @@
 - A window with the progress and a cancel button is shown if loading takes longer.
 - The program asks before it is closed.
 - The background file is shown for each measurement.
+- Loading and fitting are faster. The moments stay the same within the accuracy of the fit.
 - The arrow keys change the selected datapoint. It is marked in the plots while the panel with its scans is open.
 - PyQt6 6.8 or newer is required.
 - The program uses PyQt6 instead of PyQt5 and is developed with Python 3.15. An existing environment has to
@@ -57,6 +58,7 @@
 - The shift of the background, e.g. of a pressure cell mounted at a different height, can be changed in the panel
   on the right. It belongs to one measurement, and the raw files are not changed.
 - A right click on a plot switches between *no shift* (original data) and *shift applied* (corrected data).
+- The calculation can be installed and used in other programs as the package `mpms_subtractor`, see `README.md`.
 - Exported files contain the shift of the exported results as `BACKGROUND_SHIFT`. Their header is therefore one line longer.
 - Documentation of the complete code, tests, continuous integration, dependency lists and license.
 

@@ -1,3 +1,34 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# Only the calculation is installed, for other programs which use it. The program itself is started from
+# this folder and needs requirements.txt.
+[project]
+name = "mpms-subtractor"
+version = "0.1.0"
+description = "Background subtraction and dipole fits of raw scans of the MPMS3 and the MPMS5"
+readme = "README.md"
+license = "GPL-3.0-only"
+license-files = ["LICENSE"]
+authors = [{ name = "Julian Kaiser" }]
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "scipy>=1.11"]
+
+[project.urls]
+Repository = "https://github.com/roundplanet/MPMS-subtractor"
+
+# the folder src is installed with the name mpms_subtractor
+[tool.setuptools]
+packages = ["mpms_subtractor", "mpms_subtractor.calculation", "mpms_subtractor.data"]
+include-package-data = false
+
+[tool.setuptools.package-dir]
+mpms_subtractor = "src"
+
+[tool.setuptools.package-data]
+mpms_subtractor = ["constants/*.txt"]
+
 [tool.pytest.ini_options]
 # gui_test.py in the root folder starts the program, it is not a test
 testpaths = ["tests"]

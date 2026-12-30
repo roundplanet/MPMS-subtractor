@@ -30,8 +30,12 @@ Please do not commit measurement files or copyrighted manuals.
 | `src/data/curves.py` | Recognition of the M(T) and M(H) curves of a measurement |
 | `src/gui/theme.py` | Colours, style sheet and symbols of both themes |
 | `src/gui/settings.py` | Stored settings; their window is in `settingsdialog.py` |
+| `src/__init__.py` | What other programs can use. `src` is installed with the name `mpms_subtractor`, without `src/gui` |
 | `src/constants` | Coil geometry and calibration factors of the devices |
 | `tests` | Automatic tests |
+
+`src/calculation` and `src/data` must not import anything from `src/gui` or PyQt6, because other programs install
+them without it.
 
 Changes which affect calculated moments need a test and an entry in `CHANGELOG.md`, so that
 earlier evaluations stay traceable.

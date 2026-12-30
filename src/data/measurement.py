@@ -20,6 +20,8 @@ from .mpms3rawdatafile import MPMS3RawDataFile
 from .mpmsrawdatafile import MPMSRawDataFile    
 from .measurementdatapointcontainer import MeasurementDataPointContainer
 
+CONSTANTS_FOLDER : Path = Path(__file__).resolve().parents[1] / "constants"
+
 def read_constants(filename : str | Path) -> dict[str, float]:
     '''
     Reads a file with one "NAME,value" pair per line.
@@ -399,17 +401,18 @@ class Measurement():
             self.background_rdf.set_pos_shift(shift)
         self.datapoints : MeasurementDataPointContainer = self.results[shift]
             
-    def __set_constants__(self, constants_filename : str) -> None:
+    def __set_constants__(self, constants_filename : str | None) -> None:
         '''
         Reads the constants from a file with one "NAME,value" pair per line.
 
         Parameters
         ----------
-        constants_filename : str
-            The filename of the constants file.
+        constants_filename : str | None
+            The filename of the constants file, None for the one of the device.
 
         '''
-        self.constants : dict[str, float] = read_constants(constants_filename)
+        self.constants : dict[str, float] = read_constants(
+            constants_filename or CONSTANTS_FOLDER / "{}_constants.txt".format(self.device))
         
     def __create_measurement_datapoints__(self, direct_mapping : bool, progress=None) -> None:
         '''

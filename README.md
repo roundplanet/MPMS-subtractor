@@ -100,6 +100,24 @@ The export always writes two files: `<name>.dat` with the moments and `<name>.rw
 - The constants in `src/constants` belong to specific devices. Check them before evaluating data of
   another MPMS.
 
+## Use in other programs
+
+The calculation can be installed without the windows. It only needs numpy and scipy:
+
+```powershell
+python -m pip install "git+https://github.com/roundplanet/MPMS-subtractor"
+```
+
+```python
+from mpms_subtractor import Measurement
+
+m = Measurement("sample.rw.dat", "background.rw.dat", device="MPMS3", direct_mapping=False)
+m.temperature, m.field, m.moment_fixed_ctr  # K, Oe, emu
+```
+
+The constants file of the device is used unless another one is given. This installation doesn't contain the program
+itself.
+
 ## Method
 
 The scan is described by the response of a second order gradiometer to a point-like dipole,
